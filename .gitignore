@@ -1,0 +1,11 @@
+# Rust build artifacts (Cargo.lock WAJIB di-commit)
+rust/target/
+
+# Godot cache
+godot/.godot/
+*.import.tmp
+
+# Save lokal SQLite selama pengujian
+*.db
+*.db-journal
+*.db-wal
