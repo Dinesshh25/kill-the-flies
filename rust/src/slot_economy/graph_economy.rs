@@ -1,4 +1,4 @@
-use crate::types::{ADJ_MATRIX, GRAPH_NODES, Vec2};
+use crate::types::{ADJ_MATRIX, FlyTier, GRAPH_NODES, Vec2};
 use std::collections::VecDeque;
 
 const NODE_COUNT: usize = 6;
@@ -108,6 +108,33 @@ pub fn velocity_along_edge(from: usize, to: usize, speed: f64) -> Result<Vec2, &
     Ok(edge_vector(from, to)?.normalized().scale(speed))
 }
 
+/// Drop koin dasar per jenis lalat.
+pub const COIN_DROP_BLACK: u64 = 2;
+pub const COIN_DROP_FRUIT: u64 = 15;
+pub const COIN_DROP_MUTANT: u64 = 150;
+
+/// Mengembalikan drop koin dasar sebelum pengali bonus slot/mutasi.
+pub fn base_coin_drop(tier: FlyTier) -> u64 {
+    match tier {
+        FlyTier::Black => COIN_DROP_BLACK,
+        FlyTier::Fruit => COIN_DROP_FRUIT,
+        FlyTier::Mutant => COIN_DROP_MUTANT,
+    }
+}
+
+/// Mengembalikan drop koin dengan pengali bonus (`saturating_mul`).
+pub fn coin_drop(tier: FlyTier, drop_multiplier: u32) -> u64 {
+    base_coin_drop(tier).saturating_mul(drop_multiplier as u64)
+}
+
+/// Menghitung jumlah pukulan minimum untuk mengalahkan lalat dengan `dmg` tertentu.
+pub fn hits_to_kill(tier: FlyTier, dmg: u32) -> Result<u32, &'static str> {
+    if dmg == 0 {
+        return Err("DMG harus lebih dari 0");
+    }
+    Ok(tier.max_hp().div_ceil(dmg))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +186,17 @@ mod tests {
         assert!(edge_vector(6, 0).is_err());
         assert!(edge_distance(0, 6).is_err());
         assert!(velocity_along_edge(0, 6, 10.0).is_err());
+    }
+
+    #[test]
+    fn hits_to_kill_and_coin_drop_match_tier_values() {
+        assert_eq!(hits_to_kill(FlyTier::Black, 1), Ok(5));
+        assert_eq!(hits_to_kill(FlyTier::Fruit, 5), Ok(10));
+        assert_eq!(hits_to_kill(FlyTier::Mutant, 15), Ok(34));
+        assert!(hits_to_kill(FlyTier::Black, 0).is_err());
+        assert_eq!(coin_drop(FlyTier::Mutant, 2), 300);
+        assert_eq!(base_coin_drop(FlyTier::Black), COIN_DROP_BLACK);
+        assert_eq!(base_coin_drop(FlyTier::Fruit), COIN_DROP_FRUIT);
+        assert_eq!(base_coin_drop(FlyTier::Mutant), COIN_DROP_MUTANT);
     }
 }
