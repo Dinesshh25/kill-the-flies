@@ -139,6 +139,61 @@ pub fn rref_3x3(mut matrix: [[f64; 3]; 3]) -> RrefResult {
     }
 }
 
+fn vec3_norm(v: [f64; 3]) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+
+/// Laporan lengkap analisis basis, rank, nulitas, dan ruang nol untuk matriks 3x3.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FruitBasisReport {
+    pub matrix: [[f64; 3]; 3],
+    pub rref: [[f64; 3]; 3],
+    pub pivot_cols: Vec<usize>,
+    pub rank: usize,
+    pub nullity: usize,
+    pub is_linearly_independent: bool,
+    pub nullspace_basis: Vec<[f64; 3]>,
+    pub nullspace_residual_norm: f64,
+}
+
+/// Menganalisis kebebasan linear, rank, nulitas, dan basis ruang nol (B c = 0).
+pub fn analyze_basis(matrix: [[f64; 3]; 3]) -> FruitBasisReport {
+    let RrefResult { rref, pivot_cols } = rref_3x3(matrix);
+    let rank = pivot_cols.len();
+    let nullity = 3 - rank;
+    let is_linearly_independent = rank == 3;
+
+    let mut nullspace_basis = Vec::new();
+    let mut nullspace_residual_norm = 0.0_f64;
+
+    for free_col in 0..3 {
+        if pivot_cols.contains(&free_col) {
+            continue;
+        }
+        let mut c = [0.0; 3];
+        c[free_col] = 1.0;
+        for (row, &pcol) in pivot_cols.iter().enumerate() {
+            c[pcol] = clean_zero(-rref[row][free_col]);
+        }
+        let residual = vec3_norm(mat_vec_mul_3x3(&matrix, c));
+        if residual > nullspace_residual_norm {
+            nullspace_residual_norm = residual;
+        }
+        nullspace_basis.push(c);
+    }
+
+    FruitBasisReport {
+        matrix,
+        rref,
+        pivot_cols,
+        rank,
+        nullity,
+        is_linearly_independent,
+        nullspace_basis,
+        nullspace_residual_norm,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +243,35 @@ mod tests {
             swapped.rref,
             [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
         );
+    }
+
+    #[test]
+    fn analyze_basis_checks_rank_nullity_and_nullspace_cases() {
+        let normal = analyze_basis(default_fruit_matrix());
+        assert_eq!(normal.rank, 3);
+        assert_eq!(normal.nullity, 0);
+        assert_eq!(normal.rank + normal.nullity, 3);
+        assert!(normal.is_linearly_independent);
+        assert!(normal.nullspace_basis.is_empty());
+        assert_eq!(normal.nullspace_residual_norm, 0.0);
+
+        let dup = analyze_basis(duplicate_fruit_matrix());
+        assert_eq!(dup.rank, 2);
+        assert_eq!(dup.nullity, 1);
+        assert!(!dup.is_linearly_independent);
+        assert_eq!(dup.nullspace_basis, vec![[0.0, -1.0, 1.0]]);
+        assert!(dup.nullspace_residual_norm < EPSILON);
+
+        let combo = analyze_basis([[1.0, 2.0, 3.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]]);
+        assert_eq!(combo.rank, 2);
+        assert_eq!(combo.nullity, 1);
+        assert_eq!(combo.nullspace_basis, vec![[1.0, -2.0, 1.0]]);
+        assert!(combo.nullspace_residual_norm < EPSILON);
+
+        let zero = analyze_basis([[0.0; 3]; 3]);
+        assert_eq!(zero.rank, 0);
+        assert_eq!(zero.nullity, 3);
+        assert_eq!(zero.nullspace_basis.len(), 3);
+        assert!(zero.nullspace_residual_norm < EPSILON);
     }
 }
