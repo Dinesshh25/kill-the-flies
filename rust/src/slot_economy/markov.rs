@@ -245,6 +245,87 @@ pub fn roll_three_reels(
     Ok([r0, r1, r2])
 }
 
+/// Ringkasan hasil simulasi Rantai Markov untuk eksperimen parameter (Bab 4.5 & 4.7).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarkovSimulationReport {
+    pub seed: u64,
+    pub roll_steps: usize,
+    pub total_fruit_draws: usize,
+    pub counts: [usize; 3],
+    pub empirical_probs: [f64; 3],
+    pub theoretical_probs: [f64; 3],
+    pub max_abs_error: f64,
+    pub two_same_count: usize,
+    pub mutation_three_same_count: usize,
+    pub mutation_rate: f64,
+    pub watermelon_mutation_count: usize,
+}
+
+/// Menjalankan simulasi 3-reel berantai sebanyak `roll_steps` dengan RNG deterministik.
+pub fn simulate_chain(
+    p: &[[f64; 3]; 3],
+    initial: FruitKind,
+    seed: u64,
+    roll_steps: usize,
+) -> Result<MarkovSimulationReport, &'static str> {
+    if roll_steps == 0 {
+        return Err("Jumlah langkah simulasi harus lebih dari 0");
+    }
+
+    let theoretical_probs = stationary_distribution(p)?.stationary_probs;
+    let mut rng = SplitMix64::new(seed);
+    let mut prev = initial;
+    let mut counts = [0usize; 3];
+    let mut two_same_count = 0usize;
+    let mut mutation_three_same_count = 0usize;
+    let mut watermelon_mutation_count = 0usize;
+
+    for _ in 0..roll_steps {
+        let reels = roll_three_reels(p, prev, &mut rng)?;
+        for &fruit in &reels {
+            counts[fruit_index(fruit)] += 1;
+        }
+        if reels[0] == reels[1] && reels[1] == reels[2] {
+            mutation_three_same_count += 1;
+            if reels[0] == FruitKind::Watermelon {
+                watermelon_mutation_count += 1;
+            }
+        } else if reels[0] == reels[1] || reels[1] == reels[2] || reels[0] == reels[2] {
+            two_same_count += 1;
+        }
+        prev = reels[2];
+    }
+
+    let total_fruit_draws = roll_steps * 3;
+    let empirical_probs = [
+        counts[0] as f64 / total_fruit_draws as f64,
+        counts[1] as f64 / total_fruit_draws as f64,
+        counts[2] as f64 / total_fruit_draws as f64,
+    ];
+    let mut max_abs_error = 0.0_f64;
+    for i in 0..3 {
+        let err = (empirical_probs[i] - theoretical_probs[i]).abs();
+        if err > max_abs_error {
+            max_abs_error = err;
+        }
+    }
+    let mutation_rate = mutation_three_same_count as f64 / roll_steps as f64;
+
+    Ok(MarkovSimulationReport {
+        seed,
+        roll_steps,
+        total_fruit_draws,
+        counts,
+        empirical_probs,
+        theoretical_probs,
+        max_abs_error,
+        two_same_count,
+        mutation_three_same_count,
+        mutation_rate,
+        watermelon_mutation_count,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +438,20 @@ mod tests {
         let invalid = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.0, 0.0]];
         assert!(sample_next_fruit(&invalid, FruitKind::Banana, &mut rng_a).is_err());
         assert!(roll_three_reels(&invalid, FruitKind::Banana, &mut rng_a).is_err());
+    }
+
+    #[test]
+    fn simulate_chain_converges_to_stationary_distribution_and_is_reproducible() {
+        let p = default_transition_matrix();
+        let report_a = simulate_chain(&p, FruitKind::Banana, 20261224, 100_000).unwrap();
+        let report_b = simulate_chain(&p, FruitKind::Banana, 20261224, 100_000).unwrap();
+        assert_eq!(report_a, report_b);
+        assert_eq!(report_a.total_fruit_draws, 300_000);
+        assert_eq!(
+            report_a.counts[0] + report_a.counts[1] + report_a.counts[2],
+            300_000
+        );
+        assert!(report_a.max_abs_error < 0.01);
+        assert!(simulate_chain(&p, FruitKind::Banana, 20261224, 0).is_err());
     }
 }
