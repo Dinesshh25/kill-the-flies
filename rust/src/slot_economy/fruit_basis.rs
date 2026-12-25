@@ -194,6 +194,111 @@ pub fn analyze_basis(matrix: [[f64; 3]; 3]) -> FruitBasisReport {
     }
 }
 
+/// Hasil uji kombinasi linear B c = target untuk profil daya tarik buah.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum LinearCombinationResult {
+    Unique {
+        coeffs: [f64; 3],
+        residual_norm: f64,
+    },
+    Infinite {
+        rank: usize,
+    },
+    NoSolution {
+        rank: usize,
+    },
+}
+
+/// Menyelesaikan B c = target memakai eliminasi Gauss-Jordan pada matriks augmented 3x4.
+pub fn solve_attraction_combination(
+    matrix: [[f64; 3]; 3],
+    target: [f64; 3],
+) -> LinearCombinationResult {
+    let mut aug = [[0.0; 4]; 3];
+    for row in 0..3 {
+        aug[row][0] = matrix[row][0];
+        aug[row][1] = matrix[row][1];
+        aug[row][2] = matrix[row][2];
+        aug[row][3] = target[row];
+    }
+
+    let mut pivot_row = 0;
+    let mut rank = 0;
+
+    for col in 0..3 {
+        if pivot_row >= 3 {
+            break;
+        }
+
+        let mut best_row = pivot_row;
+        let mut best_abs = aug[pivot_row][col].abs();
+        for row in (pivot_row + 1)..3 {
+            let candidate = aug[row][col].abs();
+            if candidate > best_abs {
+                best_abs = candidate;
+                best_row = row;
+            }
+        }
+
+        if best_abs <= EPSILON {
+            continue;
+        }
+
+        if best_row != pivot_row {
+            aug.swap(best_row, pivot_row);
+        }
+
+        let pivot = aug[pivot_row][col];
+        for c in col..4 {
+            aug[pivot_row][c] /= pivot;
+        }
+        aug[pivot_row][col] = 1.0;
+
+        for row in 0..3 {
+            if row == pivot_row {
+                continue;
+            }
+            let factor = aug[row][col];
+            if factor.abs() > EPSILON {
+                for c in col..4 {
+                    aug[row][c] -= factor * aug[pivot_row][c];
+                }
+            }
+            aug[row][col] = 0.0;
+        }
+
+        rank += 1;
+        pivot_row += 1;
+    }
+
+    for row in &aug {
+        let all_zero_coeff = row[0].abs() <= EPSILON && row[1].abs() <= EPSILON && row[2].abs() <= EPSILON;
+        if all_zero_coeff && row[3].abs() > EPSILON {
+            return LinearCombinationResult::NoSolution { rank };
+        }
+    }
+
+    if rank == 3 {
+        let coeffs = [
+            clean_zero(aug[0][3]),
+            clean_zero(aug[1][3]),
+            clean_zero(aug[2][3]),
+        ];
+        let prod = mat_vec_mul_3x3(&matrix, coeffs);
+        let residual = [
+            prod[0] - target[0],
+            prod[1] - target[1],
+            prod[2] - target[2],
+        ];
+        LinearCombinationResult::Unique {
+            coeffs,
+            residual_norm: vec3_norm(residual),
+        }
+    } else {
+        LinearCombinationResult::Infinite { rank }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,5 +378,45 @@ mod tests {
         assert_eq!(zero.nullity, 3);
         assert_eq!(zero.nullspace_basis.len(), 3);
         assert!(zero.nullspace_residual_norm < EPSILON);
+    }
+
+    #[test]
+    fn solve_attraction_combination_handles_unique_infinite_and_inconsistent() {
+        let b = default_fruit_matrix();
+        match solve_attraction_combination(b, [6.0, 3.0, 1.0]) {
+            LinearCombinationResult::Unique {
+                coeffs,
+                residual_norm,
+            } => {
+                assert!((coeffs[0] - 1.0).abs() < EPSILON);
+                assert!((coeffs[1] - 1.0).abs() < EPSILON);
+                assert!((coeffs[2] - 1.0).abs() < EPSILON);
+                assert!(residual_norm < EPSILON);
+            }
+            other => panic!("diharapkan solusi unik, didapat {:?}", other),
+        }
+
+        match solve_attraction_combination(b, [1.0, 2.0, 3.0]) {
+            LinearCombinationResult::Unique {
+                coeffs,
+                residual_norm,
+            } => {
+                assert!((coeffs[0] - 0.0).abs() < EPSILON);
+                assert!((coeffs[1] + 4.0).abs() < EPSILON);
+                assert!((coeffs[2] - 3.0).abs() < EPSILON);
+                assert!(residual_norm < EPSILON);
+            }
+            other => panic!("diharapkan solusi unik, didapat {:?}", other),
+        }
+
+        let dup = duplicate_fruit_matrix();
+        assert_eq!(
+            solve_attraction_combination(dup, [1.0, 0.0, 0.0]),
+            LinearCombinationResult::Infinite { rank: 2 }
+        );
+        assert_eq!(
+            solve_attraction_combination(dup, [0.0, 0.0, 1.0]),
+            LinearCombinationResult::NoSolution { rank: 2 }
+        );
     }
 }
