@@ -1,4 +1,5 @@
-use crate::types::{ADJ_MATRIX, FlyTier, GRAPH_NODES, Vec2};
+use crate::types::{ADJ_MATRIX, EPSILON, FlyTier, GRAPH_NODES, Vec2};
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 const NODE_COUNT: usize = 6;
@@ -135,6 +136,69 @@ pub fn hits_to_kill(tier: FlyTier, dmg: u32) -> Result<u32, &'static str> {
     Ok(tier.max_hp().div_ceil(dmg))
 }
 
+/// Hasil penyelesaian SPL 2 variabel Ax = b beserta determinan dan residu.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Spl2VarResult {
+    Unique {
+        x: f64,
+        y: f64,
+        det: f64,
+        residual_norm: f64,
+    },
+    Infinite {
+        det: f64,
+    },
+    NoSolution {
+        det: f64,
+    },
+}
+
+/// Menyelesaikan sistem persamaan linear 2x2 Ax = b menggunakan aturan Cramer.
+pub fn solve_spl_2x2(a: [[f64; 2]; 2], b: [f64; 2]) -> Spl2VarResult {
+    let det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
+    if det.abs() > EPSILON {
+        let x = (b[0] * a[1][1] - b[1] * a[0][1]) / det;
+        let y = (a[0][0] * b[1] - a[1][0] * b[0]) / det;
+        let r0 = a[0][0] * x + a[0][1] * y - b[0];
+        let r1 = a[1][0] * x + a[1][1] * y - b[1];
+        let residual_norm = (r0 * r0 + r1 * r1).sqrt();
+        Spl2VarResult::Unique {
+            x,
+            y,
+            det,
+            residual_norm,
+        }
+    } else if a[0][0].abs() <= EPSILON
+        && a[0][1].abs() <= EPSILON
+        && a[1][0].abs() <= EPSILON
+        && a[1][1].abs() <= EPSILON
+    {
+        if b[0].abs() <= EPSILON && b[1].abs() <= EPSILON {
+            Spl2VarResult::Infinite { det }
+        } else {
+            Spl2VarResult::NoSolution { det }
+        }
+    } else {
+        let det_x = b[0] * a[1][1] - b[1] * a[0][1];
+        let det_y = a[0][0] * b[1] - a[1][0] * b[0];
+        if det_x.abs() <= EPSILON && det_y.abs() <= EPSILON {
+            Spl2VarResult::Infinite { det }
+        } else {
+            Spl2VarResult::NoSolution { det }
+        }
+    }
+}
+
+/// Menyelesaikan contoh SPL target koin: x + y = target_flies, 2x + 15y = target_coins.
+pub fn solve_coin_target_spl(target_flies: f64, target_coins: f64) -> Spl2VarResult {
+    let a = [
+        [1.0, 1.0],
+        [COIN_DROP_BLACK as f64, COIN_DROP_FRUIT as f64],
+    ];
+    let b = [target_flies, target_coins];
+    solve_spl_2x2(a, b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,5 +262,40 @@ mod tests {
         assert_eq!(base_coin_drop(FlyTier::Black), COIN_DROP_BLACK);
         assert_eq!(base_coin_drop(FlyTier::Fruit), COIN_DROP_FRUIT);
         assert_eq!(base_coin_drop(FlyTier::Mutant), COIN_DROP_MUTANT);
+    }
+
+    #[test]
+    fn solve_spl_2x2_handles_unique_and_boundary_cases() {
+        match solve_coin_target_spl(10.0, 59.0) {
+            Spl2VarResult::Unique {
+                x,
+                y,
+                det,
+                residual_norm,
+            } => {
+                assert!((x - 7.0).abs() < EPSILON);
+                assert!((y - 3.0).abs() < EPSILON);
+                assert!((det - 13.0).abs() < EPSILON);
+                assert!(residual_norm < EPSILON);
+            }
+            other => panic!("diharapkan solusi unik, didapat {:?}", other),
+        }
+
+        assert!(matches!(
+            solve_spl_2x2([[1.0, 1.0], [2.0, 2.0]], [5.0, 10.0]),
+            Spl2VarResult::Infinite { det } if det.abs() <= EPSILON
+        ));
+        assert!(matches!(
+            solve_spl_2x2([[1.0, 1.0], [2.0, 2.0]], [5.0, 11.0]),
+            Spl2VarResult::NoSolution { det } if det.abs() <= EPSILON
+        ));
+        assert!(matches!(
+            solve_spl_2x2([[0.0, 0.0], [0.0, 0.0]], [0.0, 0.0]),
+            Spl2VarResult::Infinite { det } if det.abs() <= EPSILON
+        ));
+        assert!(matches!(
+            solve_spl_2x2([[0.0, 0.0], [0.0, 0.0]], [1.0, 0.0]),
+            Spl2VarResult::NoSolution { det } if det.abs() <= EPSILON
+        ));
     }
 }
