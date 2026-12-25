@@ -298,4 +298,33 @@ mod tests {
             Spl2VarResult::NoSolution { det } if det.abs() <= EPSILON
         ));
     }
+
+    #[test]
+    fn print_graph_spl_report_values() {
+        let a2 = adj_power_2();
+        let v_ab = edge_vector(0, 1).unwrap();
+        let d_ab = edge_distance(0, 1).unwrap();
+        let v_ef = edge_vector(4, 5).unwrap();
+        let d_ef = edge_distance(4, 5).unwrap();
+        let spl = solve_coin_target_spl(10.0, 59.0);
+
+        assert_eq!(a2[0][4], 1);
+        assert_eq!(a2[1][4], 2);
+        assert!((d_ab - v_ab.norm()).abs() < EPSILON);
+        assert!((d_ef - v_ef.norm()).abs() < EPSILON);
+        assert!(matches!(
+            spl,
+            Spl2VarResult::Unique { x, y, det, residual_norm }
+                if (x - 7.0).abs() < EPSILON
+                && (y - 3.0).abs() < EPSILON
+                && (det - 13.0).abs() < EPSILON
+                && residual_norm < EPSILON
+        ));
+
+        println!("=== T01: ANGKA MENTAH GRAF 6x6 & SPL ===");
+        println!("adj_power_2 = {:?}", a2);
+        println!("edge A->B: vec=({}, {}), distance={}", v_ab.x, v_ab.y, d_ab);
+        println!("edge E->F: vec=({}, {}), distance={}", v_ef.x, v_ef.y, d_ef);
+        println!("solve_coin_target_spl(10.0, 59.0) = {:?}", spl);
+    }
 }
