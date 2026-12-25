@@ -1,3 +1,5 @@
+use crate::slot_economy::economy::SlotRollResult;
+use crate::slot_economy::local_types::SlotOutcome;
 use crate::types::{FruitKind, SaveData, ToolKind};
 use rusqlite::types::Type;
 use rusqlite::{params, Connection, Error, Result};
@@ -112,6 +114,57 @@ fn int_to_bool_strict(value: i64, field: &str) -> Result<bool> {
     }
 }
 
+fn outcome_to_db(outcome: SlotOutcome) -> &'static str {
+    match outcome {
+        SlotOutcome::AllDifferentHighest => "AllDifferentHighest",
+        SlotOutcome::TwoOfAKindPower => "TwoOfAKindPower",
+        SlotOutcome::ThreeOfAKindMutation => "ThreeOfAKindMutation",
+    }
+}
+
+fn outcome_from_db_strict(s: &str) -> Result<SlotOutcome> {
+    match s {
+        "AllDifferentHighest" => Ok(SlotOutcome::AllDifferentHighest),
+        "TwoOfAKindPower" => Ok(SlotOutcome::TwoOfAKindPower),
+        "ThreeOfAKindMutation" => Ok(SlotOutcome::ThreeOfAKindMutation),
+        _ => Err(conversion_err(
+            0,
+            Type::Text,
+            format!("Nilai outcome tidak valid di slot_history: '{}'", s),
+        )),
+    }
+}
+
+/// Satu baris riwayat putaran slot machine 3-reel di tabel `slot_history`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotHistoryEntry {
+    pub roll_no: u64,
+    pub seed: u64,
+    pub prev_fruit: FruitKind,
+    pub reels: [FruitKind; 3],
+    pub active_fruit: FruitKind,
+    pub outcome: SlotOutcome,
+    pub bonus_coins: u64,
+    pub pity_after: u32,
+    pub coins_after: u64,
+}
+
+impl From<&SlotRollResult> for SlotHistoryEntry {
+    fn from(r: &SlotRollResult) -> Self {
+        Self {
+            roll_no: r.roll_no,
+            seed: r.seed,
+            prev_fruit: r.prev_fruit,
+            reels: r.reels,
+            active_fruit: r.active_fruit,
+            outcome: r.outcome,
+            bonus_coins: r.bonus_coins,
+            pity_after: r.pity_after,
+            coins_after: r.coins_after,
+        }
+    }
+}
+
 /// Data simpanan lengkap untuk progres slot, toko, koleksi buah, kill lalat, dan milestone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtendedSaveData {
@@ -158,6 +211,22 @@ impl SaveDb {
         )?;
         let db = Self { conn };
         db.ensure_player_progress_columns()?;
+        db.conn.execute(
+            "CREATE TABLE IF NOT EXISTS slot_history (
+                roll_no INTEGER PRIMARY KEY,
+                seed INTEGER NOT NULL,
+                prev_fruit TEXT NOT NULL,
+                reel_0 TEXT NOT NULL,
+                reel_1 TEXT NOT NULL,
+                reel_2 TEXT NOT NULL,
+                active_fruit TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                bonus_coins INTEGER NOT NULL,
+                pity_after INTEGER NOT NULL,
+                coins_after INTEGER NOT NULL
+            )",
+            [],
+        )?;
         Ok(db)
     }
 
@@ -340,6 +409,79 @@ impl SaveDb {
             Err(Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    pub fn record_slot_roll(&self, entry: &SlotHistoryEntry) -> Result<()> {
+        let roll_no = to_i64_checked(entry.roll_no, "roll_no")?;
+        let seed = to_i64_checked(entry.seed, "seed")?;
+        let bonus_coins = to_i64_checked(entry.bonus_coins, "bonus_coins")?;
+        let coins_after = to_i64_checked(entry.coins_after, "coins_after")?;
+
+        self.conn.execute(
+            "INSERT INTO slot_history
+             (roll_no, seed, prev_fruit, reel_0, reel_1, reel_2, active_fruit,
+              outcome, bonus_coins, pity_after, coins_after)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                roll_no,
+                seed,
+                fruit_to_db(entry.prev_fruit),
+                fruit_to_db(entry.reels[0]),
+                fruit_to_db(entry.reels[1]),
+                fruit_to_db(entry.reels[2]),
+                fruit_to_db(entry.active_fruit),
+                outcome_to_db(entry.outcome),
+                bonus_coins,
+                entry.pity_after as i64,
+                coins_after,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_slot_history(&self, limit: usize) -> Result<Vec<SlotHistoryEntry>> {
+        if limit == 0 {
+            return Ok(vec![]);
+        }
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT roll_no, seed, prev_fruit, reel_0, reel_1, reel_2, active_fruit,
+                    outcome, bonus_coins, pity_after, coins_after
+             FROM slot_history
+             ORDER BY roll_no ASC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit_i64], |row| {
+            let prev_str: String = row.get(2)?;
+            let r0_str: String = row.get(3)?;
+            let r1_str: String = row.get(4)?;
+            let r2_str: String = row.get(5)?;
+            let active_str: String = row.get(6)?;
+            let outcome_str: String = row.get(7)?;
+            Ok(SlotHistoryEntry {
+                roll_no: to_u64_checked(row.get::<_, i64>(0)?, "roll_no")?,
+                seed: to_u64_checked(row.get::<_, i64>(1)?, "seed")?,
+                prev_fruit: fruit_from_db_strict(&prev_str)?,
+                reels: [
+                    fruit_from_db_strict(&r0_str)?,
+                    fruit_from_db_strict(&r1_str)?,
+                    fruit_from_db_strict(&r2_str)?,
+                ],
+                active_fruit: fruit_from_db_strict(&active_str)?,
+                outcome: outcome_from_db_strict(&outcome_str)?,
+                bonus_coins: to_u64_checked(row.get::<_, i64>(8)?, "bonus_coins")?,
+                pity_after: to_u32_checked(row.get::<_, i64>(9)?, "pity_after")?,
+                coins_after: to_u64_checked(row.get::<_, i64>(10)?, "coins_after")?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn count_slot_history(&self) -> Result<u64> {
+        let count: i64 =
+            self.conn
+                .query_row("SELECT COUNT(*) FROM slot_history", [], |row| row.get(0))?;
+        to_u64_checked(count, "count_slot_history")
     }
 }
 
@@ -554,5 +696,59 @@ mod tests {
             .execute("UPDATE player_progress SET coins = -5 WHERE id = 1", [])
             .unwrap();
         assert!(db.load_extended().is_err());
+    }
+
+    #[test]
+    fn slot_history_records_queries_limits_and_rejects_duplicates_or_corruption() {
+        use crate::slot_economy::economy::SlotEconomy;
+
+        let db = SaveDb::open(":memory:").unwrap();
+        assert_eq!(db.count_slot_history().unwrap(), 0);
+        assert!(db.list_slot_history(0).unwrap().is_empty());
+
+        let mut econ = SlotEconomy::new(20261224);
+        econ.coins = 100;
+        let first_roll = econ.roll_slot().unwrap();
+        let e1 = SlotHistoryEntry::from(&first_roll);
+        let e2 = SlotHistoryEntry {
+            roll_no: 2,
+            seed: 20261224,
+            prev_fruit: e1.reels[2],
+            reels: [FruitKind::Banana, FruitKind::Banana, FruitKind::Banana],
+            active_fruit: FruitKind::Banana,
+            outcome: SlotOutcome::ThreeOfAKindMutation,
+            bonus_coins: 0,
+            pity_after: 0,
+            coins_after: 80,
+        };
+        let e3 = SlotHistoryEntry {
+            roll_no: 3,
+            seed: 20261224,
+            prev_fruit: FruitKind::Banana,
+            reels: [FruitKind::Banana, FruitKind::Mango, FruitKind::Watermelon],
+            active_fruit: FruitKind::Watermelon,
+            outcome: SlotOutcome::AllDifferentHighest,
+            bonus_coins: 10,
+            pity_after: 0,
+            coins_after: 80,
+        };
+
+        db.record_slot_roll(&e1).unwrap();
+        db.record_slot_roll(&e2).unwrap();
+        db.record_slot_roll(&e3).unwrap();
+        assert_eq!(db.count_slot_history().unwrap(), 3);
+        assert!(db.record_slot_roll(&e1).is_err());
+
+        let top2 = db.list_slot_history(2).unwrap();
+        assert_eq!(top2, vec![e1.clone(), e2.clone()]);
+        assert!(db.list_slot_history(0).unwrap().is_empty());
+
+        db.conn
+            .execute(
+                "UPDATE slot_history SET outcome = 'Zonk' WHERE roll_no = 2",
+                [],
+            )
+            .unwrap();
+        assert!(db.list_slot_history(10).is_err());
     }
 }
