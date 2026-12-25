@@ -1,9 +1,12 @@
 use crate::slot_economy::fruit_basis::can_attract_fly;
 use crate::slot_economy::graph_economy::coin_drop;
 use crate::slot_economy::local_types::{
-    FlyKills, FruitCounts, NextUpgradeCosts, OwnedTools, SlotOutcome, UpgradeKind, UpgradeLevels,
+    FlyKills, FruitCounts, NextUpgradeCosts, OwnedTools, SlotOutcome, SlotPanelView, UpgradeKind,
+    UpgradeLevels,
 };
-use crate::slot_economy::markov::{roll_three_reels, transition_matrix_with_luck};
+use crate::slot_economy::markov::{
+    roll_three_reels, stationary_distribution, transition_matrix_with_luck,
+};
 use crate::slot_economy::rng::SplitMix64;
 use crate::types::{BASE_DMG, FlyTier, FruitKind, SLOT_COST, ToolKind};
 use serde::{Deserialize, Serialize};
@@ -438,6 +441,59 @@ impl SlotEconomy {
         }
         false
     }
+
+    /// Mengembalikan peluang stasioner Markov saat ini (fallback ke nilai default).
+    pub fn stationary_probs(&self) -> [f64; 3] {
+        let p = transition_matrix_with_luck(self.upgrades.luck_level, self.pity_counter);
+        stationary_distribution(&p)
+            .map(|report| report.stationary_probs)
+            .unwrap_or([0.50, 0.40, 0.10])
+    }
+
+    /// Membangun snapshot lengkap panel kanan (slot, toko, koleksi & status Markov).
+    pub fn build_panel_view(&self) -> SlotPanelView {
+        SlotPanelView {
+            coins: self.coins,
+            score: self.score,
+            dmg: self.current_dmg(),
+            click_cooldown: self.current_cooldown(),
+            upgrades: self.upgrades,
+            next_costs: next_upgrade_costs(&self.upgrades),
+            owned_tools: self.owned_tools,
+            active_tool: self.active_tool,
+            reels: self.reels,
+            active_fruit: self.active_fruit,
+            last_outcome: self.last_outcome,
+            has_power_effect: self.has_power_effect,
+            is_mutation: self.is_mutation,
+            drop_multiplier: self.drop_multiplier,
+            timer_left: self.timer_left,
+            roll_locked: self.roll_locked,
+            roll_count: self.slot_roll_count,
+            pity_counter: self.pity_counter,
+            last_state_fruit: self.last_state_fruit,
+            stationary_probs: self.stationary_probs(),
+            fruit_counts: self.fruit_counts,
+            fly_kills: self.fly_kills,
+            spawn_cap: self.active_spawn_cap(),
+            spawn_rate_sec: self.active_spawn_rate_sec(),
+            anti_soft_lock_active: self.should_force_black_fly(),
+            elapsed_secs: self.elapsed_secs,
+            milestone_reached: self.milestone_reached,
+            endless_mode: self.endless_mode,
+        }
+    }
+
+    /// Mengembalikan representasi JSON dari `SlotPanelView` untuk dikirim ke UI Godot.
+    pub fn build_panel_view_json(&self) -> String {
+        serde_json::to_string(&self.build_panel_view())
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e))
+    }
+
+    /// Memutar ulang state RNG dari `seed` sebanyak `rng_draws` tarikan (slot_roll_count * 3).
+    pub fn replay_rng(&mut self, seed: u64, rng_draws: u64) {
+        self.rng = SplitMix64::replay_from_seed(seed, rng_draws);
+    }
 }
 
 #[cfg(test)]
@@ -633,5 +689,53 @@ mod tests {
         assert_eq!(timeout.upgrades.dmg_level, saved_dmg);
         assert_eq!(timeout.fly_kills.total(), saved_kills);
         assert!(timeout.owned_tools.has(ToolKind::Swatter));
+    }
+
+    #[test]
+    fn full_flow_builds_valid_panel_json_and_replays_rng_identically() {
+        let mut econ = SlotEconomy::new(20261224);
+        assert!(econ.build_panel_view().anti_soft_lock_active);
+
+        for _ in 0..5 {
+            econ.on_fly_killed(FlyTier::Black);
+        }
+        assert_eq!(econ.coins, 10);
+        assert!(!econ.build_panel_view().anti_soft_lock_active);
+
+        let first = econ.roll_slot().unwrap();
+        let json = econ.build_panel_view_json();
+        let parsed: SlotPanelView =
+            serde_json::from_str(&json).expect("JSON SlotPanelView harus valid");
+        assert_eq!(parsed.roll_count, 1);
+        assert_eq!(parsed.active_fruit, Some(first.active_fruit));
+        assert!(parsed.roll_locked);
+
+        let mut restored = econ.clone();
+        restored.replay_rng(econ.rng_seed(), econ.slot_roll_count() * 3);
+
+        econ.tick(first.timer_duration);
+        restored.tick(first.timer_duration);
+        econ.coins = 50;
+        restored.coins = 50;
+
+        assert_eq!(econ.roll_slot().unwrap(), restored.roll_slot().unwrap());
+    }
+
+    #[test]
+    fn print_slot_economy_sample_json() {
+        let mut econ = SlotEconomy::new(20261224);
+        econ.coins = 100;
+        println!("=== CONTOH 5 PUTARAN SLOT (SEED 20261224) ===");
+        for i in 0..5 {
+            let res = econ.roll_slot().unwrap();
+            assert_eq!(res.roll_no, i + 1);
+            println!("roll_{} = {:?}", res.roll_no, res);
+            econ.tick(res.timer_duration);
+        }
+        let json = econ.build_panel_view_json();
+        let parsed: SlotPanelView =
+            serde_json::from_str(&json).expect("JSON SlotPanelView harus valid");
+        assert_eq!(parsed.roll_count, 5);
+        println!("slot_panel_view_json = {}", json);
     }
 }
