@@ -3,6 +3,7 @@ use crate::slot_economy::graph_economy::coin_drop;
 use crate::slot_economy::local_types::{
     FlyKills, FruitCounts, NextUpgradeCosts, OwnedTools, SlotOutcome, UpgradeKind, UpgradeLevels,
 };
+use crate::slot_economy::markov::{roll_three_reels, transition_matrix_with_luck};
 use crate::slot_economy::rng::SplitMix64;
 use crate::types::{BASE_DMG, FlyTier, FruitKind, SLOT_COST, ToolKind};
 use serde::{Deserialize, Serialize};
@@ -156,6 +157,24 @@ pub fn evaluate_reels(reels: [FruitKind; 3]) -> ReelEvaluation {
     }
 }
 
+/// Hasil lengkap 1 putaran slot machine 3-reel untuk UI dan pencatatan riwayat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotRollResult {
+    pub roll_no: u64,
+    pub seed: u64,
+    pub prev_fruit: FruitKind,
+    pub reels: [FruitKind; 3],
+    pub active_fruit: FruitKind,
+    pub outcome: SlotOutcome,
+    pub has_power_effect: bool,
+    pub is_mutation: bool,
+    pub drop_multiplier: u32,
+    pub timer_duration: f64,
+    pub bonus_coins: u64,
+    pub pity_after: u32,
+    pub coins_after: u64,
+}
+
 /// State lengkap mesin slot 3-reel, toko upgrade, alat, koleksi, dan ekonomi permainan.
 #[derive(Debug, Clone)]
 pub struct SlotEconomy {
@@ -174,6 +193,8 @@ pub struct SlotEconomy {
     pub roll_locked: bool,
     pub pity_counter: u32,
     pub last_state_fruit: FruitKind,
+    pub slot_roll_count: u64,
+    pub last_roll: Option<SlotRollResult>,
     pub fruit_counts: FruitCounts,
     pub fly_kills: FlyKills,
     pub elapsed_secs: f64,
@@ -200,6 +221,8 @@ impl SlotEconomy {
             roll_locked: false,
             pity_counter: 0,
             last_state_fruit: FruitKind::Banana,
+            slot_roll_count: 0,
+            last_roll: None,
             fruit_counts: FruitCounts::default(),
             fly_kills: FlyKills::default(),
             elapsed_secs: 0.0,
@@ -325,6 +348,76 @@ impl SlotEconomy {
         }
         self.active_tool = kind;
         Ok(())
+    }
+
+    pub fn slot_roll_count(&self) -> u64 {
+        self.slot_roll_count
+    }
+
+    pub fn last_roll(&self) -> Option<&SlotRollResult> {
+        self.last_roll.as_ref()
+    }
+
+    /// Menjalankan 1 putaran slot 3-reel menggunakan Rantai Markov, kunci timer, pity, dan bonus.
+    pub fn roll_slot(&mut self) -> Result<SlotRollResult, &'static str> {
+        if self.roll_locked {
+            return Err("Slot sedang aktif dan terkunci");
+        }
+        if self.coins < SLOT_COST {
+            return Err("Koin tidak cukup untuk roll slot");
+        }
+
+        self.coins -= SLOT_COST;
+        let p = transition_matrix_with_luck(self.upgrades.luck_level, self.pity_counter);
+        let prev_fruit = self.last_state_fruit;
+        let reels = roll_three_reels(&p, prev_fruit, &mut self.rng)?;
+        let eval = evaluate_reels(reels);
+
+        let pity_triggered = self.pity_counter >= PITY_BIG_WIN_THRESHOLD;
+        let periodic_bonus = (self.slot_roll_count + 1) % 7 == 0;
+        let bonus_coins = if pity_triggered || periodic_bonus {
+            BIG_WIN_BONUS_COINS
+        } else {
+            0
+        };
+        self.coins = self.coins.saturating_add(bonus_coins);
+        self.score = self.score.saturating_add(bonus_coins);
+
+        if eval.has_power_effect || eval.active_fruit == FruitKind::Watermelon || pity_triggered {
+            self.pity_counter = 0;
+        } else {
+            self.pity_counter += 1;
+        }
+
+        self.slot_roll_count += 1;
+        self.reels = reels;
+        self.active_fruit = Some(eval.active_fruit);
+        self.last_outcome = Some(eval.outcome);
+        self.has_power_effect = eval.has_power_effect;
+        self.is_mutation = eval.is_mutation;
+        self.drop_multiplier = eval.drop_multiplier;
+        self.timer_left = eval.timer_duration;
+        self.roll_locked = true;
+        self.last_state_fruit = reels[2];
+        self.fruit_counts.add(eval.active_fruit);
+
+        let result = SlotRollResult {
+            roll_no: self.slot_roll_count,
+            seed: self.rng.seed(),
+            prev_fruit,
+            reels,
+            active_fruit: eval.active_fruit,
+            outcome: eval.outcome,
+            has_power_effect: eval.has_power_effect,
+            is_mutation: eval.is_mutation,
+            drop_multiplier: eval.drop_multiplier,
+            timer_duration: eval.timer_duration,
+            bonus_coins,
+            pity_after: self.pity_counter,
+            coins_after: self.coins,
+        };
+        self.last_roll = Some(result.clone());
+        Ok(result)
     }
 }
 
@@ -458,5 +551,39 @@ mod tests {
 
         assert_eq!(econ.select_tool(ToolKind::Hand), Ok(()));
         assert_eq!(econ.active_tool, ToolKind::Hand);
+    }
+
+    #[test]
+    fn roll_slot_enforces_lock_cost_determinism_and_bonus() {
+        let mut a = SlotEconomy::new(20261224);
+        assert!(a.roll_slot().is_err());
+
+        a.coins = 100;
+        let mut b = SlotEconomy::new(20261224);
+        b.coins = 100;
+
+        let res_a = a.roll_slot().unwrap();
+        let res_b = b.roll_slot().unwrap();
+        assert_eq!(res_a, res_b);
+        assert!(a.roll_locked);
+        assert!(a.timer_left > 0.0);
+        assert_eq!(a.slot_roll_count(), 1);
+        assert_eq!(a.roll_count(), 3);
+        assert_eq!(a.last_roll(), Some(&res_a));
+        assert!(a.roll_slot().is_err());
+
+        a.tick(a.timer_left);
+        assert!(!a.roll_locked);
+        assert_eq!(a.drop_multiplier, 1);
+
+        let mut saw_bonus = res_a.bonus_coins > 0;
+        for _ in 0..7 {
+            let r = a.roll_slot().unwrap();
+            if r.bonus_coins > 0 {
+                saw_bonus = true;
+            }
+            a.tick(r.timer_duration);
+        }
+        assert!(saw_bonus, "bonus koin pity/periodik harus muncul dalam 7 roll berikutnya");
     }
 }
