@@ -1,0 +1,28 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src\lib.rs (target\debug\deps\kill_the_flies-78223788a21ac602.exe)
+
+running 7 tests
+test storage::tests::empty_memory_db_returns_none_and_rejects_seed_overflow ... ok
+test storage::tests::extended_save_round_trips_and_legacy_save_preserves_extended_fields ... ok
+test storage::tests::file_persistence_survives_reopen_and_preserves_slot_history ... ok
+test storage::tests::load_extended_rejects_corrupt_values ... ok
+test storage::tests::migrates_legacy_schema_without_losing_data_or_extended_columns ... ok
+test storage::tests::print_storage_appendix_dump ... === LAMPIRAN B: DUMP TABEL SQLITE player_progress (schema_version=2) ===
+id | schema_version | coins | dmg_lvl | cd_lvl | luck_lvl | active_tool | has_swatter | has_spray | score | roll_count | pity | last_fruit | col_b | col_m | col_w | kill_b | kill_f | kill_m | milestone | endless | rng_seed
+1 | 2 | 27 | 1 | 1 | 1 | Swatter | 1 | 0 | 17 | 5 | 0 | Mango | 2 | 2 | 1 | 1 | 1 | 0 | 0 | 0 | 20261224
+=== LAMPIRAN B: DUMP TABEL SQLITE slot_history (5 baris) ===
+roll_no | seed | prev_fruit | reels | active_fruit | outcome | bonus_coins | pity_after | coins_after
+1 | 20261224 | Banana | [Mango, Watermelon, Mango] | Mango | TwoOfAKindPower | 0 | 0 | 90
+2 | 20261224 | Mango | [Banana, Banana, Banana] | Banana | ThreeOfAKindMutation | 0 | 0 | 80
+3 | 20261224 | Banana | [Banana, Mango, Banana] | Banana | TwoOfAKindPower | 0 | 0 | 70
+4 | 20261224 | Banana | [Mango, Watermelon, Banana] | Watermelon | AllDifferentHighest | 0 | 0 | 60
+5 | 20261224 | Banana | [Mango, Banana, Mango] | Mango | TwoOfAKindPower | 0 | 0 | 50
+=== VERIFIKASI ROUND-TRIP BAB 4.8 ===
+player_progress_match = true
+slot_history_count = 5
+slot_history_match = true
+ok
+test storage::tests::slot_history_records_queries_limits_and_rejects_duplicates_or_corruption ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.32s
+
