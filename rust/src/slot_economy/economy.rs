@@ -248,6 +248,7 @@ impl SlotEconomy {
                 self.drop_multiplier = 1;
             }
         }
+        self.check_milestone();
     }
 
     /// Mencatat lalat yang dikalahkan, menambahkan koin/skor, dan mengembalikan jumlah koin.
@@ -256,6 +257,7 @@ impl SlotEconomy {
         self.coins = self.coins.saturating_add(reward);
         self.score = self.score.saturating_add(reward);
         self.fly_kills.add(tier);
+        self.check_milestone();
         reward
     }
 
@@ -338,6 +340,7 @@ impl SlotEconomy {
         self.coins -= cost;
         self.owned_tools.unlock(kind);
         self.active_tool = kind;
+        self.check_milestone();
         Ok(cost)
     }
 
@@ -418,6 +421,22 @@ impl SlotEconomy {
         };
         self.last_roll = Some(result.clone());
         Ok(result)
+    }
+
+    /// Mengecek target milestone ronde dan transisi gagal ringan ke mode Endless tanpa reset.
+    pub fn check_milestone(&mut self) -> bool {
+        if self.milestone_reached {
+            return true;
+        }
+        if self.owned_tools.all_owned() && self.fly_kills.mutant >= 1 {
+            self.milestone_reached = true;
+            self.endless_mode = true;
+            return true;
+        }
+        if self.elapsed_secs > MILESTONE_TIME_LIMIT_SECS {
+            self.endless_mode = true;
+        }
+        false
     }
 }
 
@@ -585,5 +604,34 @@ mod tests {
             a.tick(r.timer_duration);
         }
         assert!(saw_bonus, "bonus koin pity/periodik harus muncul dalam 7 roll berikutnya");
+    }
+
+    #[test]
+    fn milestone_and_soft_failure_enter_endless_without_resetting_progress() {
+        let mut winner = SlotEconomy::new(20261224);
+        winner.coins = 500;
+        winner.buy_tool(ToolKind::Swatter).unwrap();
+        winner.buy_tool(ToolKind::Spray).unwrap();
+        winner.on_fly_killed(FlyTier::Mutant);
+        assert!(winner.milestone_reached);
+        assert!(winner.endless_mode);
+        assert!(winner.elapsed_secs < MILESTONE_TIME_LIMIT_SECS);
+
+        let mut timeout = SlotEconomy::new(20261224);
+        timeout.coins = 60;
+        timeout.buy_upgrade(UpgradeKind::Dmg).unwrap();
+        timeout.buy_tool(ToolKind::Swatter).unwrap();
+        timeout.on_fly_killed(FlyTier::Black);
+        let saved_coins = timeout.coins;
+        let saved_dmg = timeout.upgrades.dmg_level;
+        let saved_kills = timeout.fly_kills.total();
+
+        timeout.tick(MILESTONE_TIME_LIMIT_SECS + 1.0);
+        assert!(!timeout.milestone_reached);
+        assert!(timeout.endless_mode);
+        assert_eq!(timeout.coins, saved_coins);
+        assert_eq!(timeout.upgrades.dmg_level, saved_dmg);
+        assert_eq!(timeout.fly_kills.total(), saved_kills);
+        assert!(timeout.owned_tools.has(ToolKind::Swatter));
     }
 }
