@@ -1,4 +1,5 @@
 use crate::types::ADJ_MATRIX;
+use std::collections::VecDeque;
 
 const NODE_COUNT: usize = 6;
 
@@ -60,6 +61,33 @@ pub fn adj_power_2() -> [[u32; 6]; 6] {
     mat_mul_6x6(&a, &a)
 }
 
+/// Memeriksa keterhubungan jalur antara `from` dan `to` memakai BFS.
+pub fn has_path(from: usize, to: usize) -> Result<bool, &'static str> {
+    validate_node(from)?;
+    validate_node(to)?;
+    if from == to {
+        return Ok(true);
+    }
+
+    let mut visited = [false; NODE_COUNT];
+    let mut queue = VecDeque::new();
+    visited[from] = true;
+    queue.push_back(from);
+
+    while let Some(curr) = queue.pop_front() {
+        for next in 0..NODE_COUNT {
+            if ADJ_MATRIX[curr][next] == 1 && !visited[next] {
+                if next == to {
+                    return Ok(true);
+                }
+                visited[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +114,13 @@ mod tests {
         assert_eq!(a2[0][4], 1);
         assert_eq!(a2[1][4], 2);
         assert_eq!(a2[0][5], 0);
+    }
+
+    #[test]
+    fn bfs_has_path_checks_connectivity_and_bounds() {
+        assert_eq!(has_path(0, 5), Ok(true));
+        assert_eq!(has_path(2, 2), Ok(true));
+        assert!(has_path(6, 0).is_err());
+        assert!(has_path(0, 6).is_err());
     }
 }
