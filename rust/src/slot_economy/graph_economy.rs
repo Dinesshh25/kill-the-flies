@@ -1,4 +1,4 @@
-use crate::types::ADJ_MATRIX;
+use crate::types::{ADJ_MATRIX, GRAPH_NODES, Vec2};
 use std::collections::VecDeque;
 
 const NODE_COUNT: usize = 6;
@@ -88,6 +88,26 @@ pub fn has_path(from: usize, to: usize) -> Result<bool, &'static str> {
     Ok(false)
 }
 
+/// Menghitung vektor perpindahan mentah dari node `from` ke node `to`.
+pub fn edge_vector(from: usize, to: usize) -> Result<Vec2, &'static str> {
+    validate_node(from)?;
+    validate_node(to)?;
+    Ok(GRAPH_NODES[to].sub(GRAPH_NODES[from]))
+}
+
+/// Menghitung jarak Euclidean mentah antara node `from` dan `to`.
+pub fn edge_distance(from: usize, to: usize) -> Result<f64, &'static str> {
+    Ok(edge_vector(from, to)?.norm())
+}
+
+/// Menghitung vektor kecepatan dari node `from` ke `to` dengan kelajuan `speed`.
+pub fn velocity_along_edge(from: usize, to: usize, speed: f64) -> Result<Vec2, &'static str> {
+    if speed < 0.0 {
+        return Err("Kecepatan tidak boleh negatif");
+    }
+    Ok(edge_vector(from, to)?.normalized().scale(speed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +142,22 @@ mod tests {
         assert_eq!(has_path(2, 2), Ok(true));
         assert!(has_path(6, 0).is_err());
         assert!(has_path(0, 6).is_err());
+    }
+
+    #[test]
+    fn edge_vector_distance_and_velocity_follow_node_coords() {
+        use crate::types::EPSILON;
+
+        assert_eq!(edge_vector(0, 1), Ok(Vec2::new(310.0, -10.0)));
+        assert_eq!(edge_vector(4, 5), Ok(Vec2::new(280.0, -20.0)));
+        let d01 = edge_distance(0, 1).unwrap();
+        assert!((d01 - (310.0_f64 * 310.0 + 10.0 * 10.0).sqrt()).abs() < EPSILON);
+
+        let v = velocity_along_edge(0, 1, 100.0).unwrap();
+        assert!((v.norm() - 100.0).abs() < EPSILON);
+        assert!(velocity_along_edge(0, 1, -1.0).is_err());
+        assert!(edge_vector(6, 0).is_err());
+        assert!(edge_distance(0, 6).is_err());
+        assert!(velocity_along_edge(0, 6, 10.0).is_err());
     }
 }
