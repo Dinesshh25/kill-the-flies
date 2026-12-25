@@ -1,4 +1,5 @@
 use crate::types::{EPSILON, FruitKind};
+use serde::{Deserialize, Serialize};
 
 /// Memetakan jenis buah ke indeks state Markov [Banana = 0, Mango = 1, Watermelon = 2].
 pub fn fruit_index(fruit: FruitKind) -> usize {
@@ -73,6 +74,41 @@ pub fn mat_vec_mul_3x3(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     out
 }
 
+/// Koefisien polinomial karakteristik det(lambda*I - P) = lambda^3 + c2*lambda^2 + c1*lambda + c0.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CharacteristicPoly3x3 {
+    pub trace: f64,
+    pub det: f64,
+    pub c2: f64,
+    pub c1: f64,
+    pub c0: f64,
+    pub eval_at_one: f64,
+}
+
+/// Menghitung polinomial karakteristik untuk matriks 3x3.
+pub fn characteristic_poly_3x3(p: &[[f64; 3]; 3]) -> CharacteristicPoly3x3 {
+    let trace = p[0][0] + p[1][1] + p[2][2];
+    let m00 = p[1][1] * p[2][2] - p[1][2] * p[2][1];
+    let m11 = p[0][0] * p[2][2] - p[0][2] * p[2][0];
+    let m22 = p[0][0] * p[1][1] - p[0][1] * p[1][0];
+    let det = p[0][0] * m00
+        - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0])
+        + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
+    let c2 = -trace;
+    let c1 = m00 + m11 + m22;
+    let c0 = -det;
+    let eval_at_one = 1.0 + c2 + c1 + c0;
+
+    CharacteristicPoly3x3 {
+        trace,
+        det,
+        c2,
+        c1,
+        c0,
+        eval_at_one,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,5 +142,19 @@ mod tests {
         assert_eq!(index_to_fruit(1), Ok(FruitKind::Mango));
         assert_eq!(index_to_fruit(2), Ok(FruitKind::Watermelon));
         assert!(index_to_fruit(3).is_err());
+    }
+
+    #[test]
+    fn characteristic_poly_matches_default_and_vanishes_at_one() {
+        let poly = characteristic_poly_3x3(&default_transition_matrix());
+        assert!((poly.trace - 0.75).abs() < EPSILON);
+        assert!((poly.det - (-0.025)).abs() < EPSILON);
+        assert!((poly.c2 - (-0.75)).abs() < EPSILON);
+        assert!((poly.c1 - (-0.275)).abs() < EPSILON);
+        assert!((poly.c0 - 0.025).abs() < EPSILON);
+        assert!(poly.eval_at_one.abs() < EPSILON);
+
+        let boosted_poly = characteristic_poly_3x3(&transition_matrix_with_luck(6, 0));
+        assert!(boosted_poly.eval_at_one.abs() < EPSILON);
     }
 }
