@@ -282,6 +282,50 @@ impl SlotEconomy {
     pub fn roll_count(&self) -> u64 {
         self.rng.roll_count()
     }
+
+    /// Membeli 1 level upgrade (DMG, cooldown, atau keberuntungan slot).
+    pub fn buy_upgrade(&mut self, kind: UpgradeKind) -> Result<u64, &'static str> {
+        let current_level = match kind {
+            UpgradeKind::Dmg => self.upgrades.dmg_level,
+            UpgradeKind::Cooldown => self.upgrades.cooldown_level,
+            UpgradeKind::Luck => self.upgrades.luck_level,
+        };
+        let cost = upgrade_cost(kind, current_level);
+        if self.coins < cost {
+            return Err("Koin tidak cukup");
+        }
+        self.coins -= cost;
+        match kind {
+            UpgradeKind::Dmg => self.upgrades.dmg_level += 1,
+            UpgradeKind::Cooldown => self.upgrades.cooldown_level += 1,
+            UpgradeKind::Luck => self.upgrades.luck_level += 1,
+        }
+        Ok(cost)
+    }
+
+    /// Membeli alat baru dan langsung mengaktifkannya.
+    pub fn buy_tool(&mut self, kind: ToolKind) -> Result<u64, &'static str> {
+        if self.owned_tools.has(kind) {
+            return Err("Alat sudah dimiliki");
+        }
+        let cost = tool_spec(kind).price;
+        if self.coins < cost {
+            return Err("Koin tidak cukup");
+        }
+        self.coins -= cost;
+        self.owned_tools.unlock(kind);
+        self.active_tool = kind;
+        Ok(cost)
+    }
+
+    /// Memilih alat yang sudah dimiliki sebagai alat aktif.
+    pub fn select_tool(&mut self, kind: ToolKind) -> Result<(), &'static str> {
+        if !self.owned_tools.has(kind) {
+            return Err("Alat belum dimiliki");
+        }
+        self.active_tool = kind;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -386,5 +430,33 @@ mod tests {
         assert_eq!(econ.drop_multiplier, 1);
         assert!(!econ.has_power_effect);
         assert!(!econ.is_mutation);
+    }
+
+    #[test]
+    fn buy_upgrade_and_tool_transactions_validate_coins_and_ownership() {
+        let mut econ = SlotEconomy::new(20261224);
+        assert!(econ.buy_upgrade(UpgradeKind::Dmg).is_err());
+        assert!(econ.select_tool(ToolKind::Swatter).is_err());
+
+        econ.coins = 300;
+        assert_eq!(econ.buy_upgrade(UpgradeKind::Dmg), Ok(15));
+        assert_eq!(econ.buy_upgrade(UpgradeKind::Cooldown), Ok(20));
+        assert_eq!(econ.buy_upgrade(UpgradeKind::Luck), Ok(25));
+        assert_eq!(econ.upgrades.dmg_level, 2);
+        assert_eq!(econ.upgrades.cooldown_level, 2);
+        assert_eq!(econ.upgrades.luck_level, 2);
+        assert_eq!(econ.current_dmg(), 2);
+        assert!((econ.current_cooldown() - 0.33).abs() < EPSILON);
+
+        assert_eq!(econ.buy_tool(ToolKind::Swatter), Ok(40));
+        assert_eq!(econ.active_tool, ToolKind::Swatter);
+        assert!(econ.buy_tool(ToolKind::Swatter).is_err());
+        assert_eq!(econ.buy_tool(ToolKind::Spray), Ok(180));
+        assert_eq!(econ.active_tool, ToolKind::Spray);
+        assert!(econ.owned_tools.all_owned());
+        assert_eq!(econ.coins, 20);
+
+        assert_eq!(econ.select_tool(ToolKind::Hand), Ok(()));
+        assert_eq!(econ.active_tool, ToolKind::Hand);
     }
 }
