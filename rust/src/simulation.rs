@@ -1,7 +1,8 @@
+use crate::flies::FlyAgent;
 use crate::storage::SaveDb;
 use crate::types::{
     FlySnapshot, FlyState, FlyTier, FruitKind, GameSnapshot, SaveData, SlotSnapshot, ToolKind,
-    ToolSnapshot, Vec2, BASE_DMG, GRAPH_NODES,
+    ToolSnapshot, Vec2, BASE_DMG,
 };
 
 pub struct Simulation {
@@ -10,6 +11,7 @@ pub struct Simulation {
     pub cooldown_level: u32,
     pub luck_level: u32,
     pub rng_seed: u64,
+    fly_agents: Vec<FlyAgent>,
     storage: Option<SaveDb>,
 }
 
@@ -21,17 +23,8 @@ impl Default for Simulation {
 
 impl Simulation {
     pub fn new() -> Self {
-        let dummy_fly = FlySnapshot {
-            id: 1,
-            tier: FlyTier::Black,
-            state: FlyState::Patrolling,
-            pos: GRAPH_NODES[0],
-            vel: Vec2::ZERO,
-            hp: FlyTier::Black.max_hp(),
-            max_hp: FlyTier::Black.max_hp(),
-            current_node: 0,
-            target_node: 1,
-        };
+        let first_fly = FlyAgent::new(1, FlyTier::Black, 0, 1);
+        let initial_flies = vec![first_fly.snap.clone()];
 
         Self {
             state: GameSnapshot {
@@ -48,7 +41,7 @@ impl Simulation {
                     half_width: 24.0,
                     cooldown_left: 0.0,
                 },
-                flies: vec![dummy_fly],
+                flies: initial_flies,
                 slot: SlotSnapshot {
                     reels: [FruitKind::Banana, FruitKind::Banana, FruitKind::Banana],
                     active_fruit: None,
@@ -58,6 +51,7 @@ impl Simulation {
                 },
                 inspect_log: "Tahap 0 siap: 1 lalat dummy di node A.".to_string(),
             },
+            fly_agents: vec![first_fly],
             dmg_level: 1,
             cooldown_level: 1,
             luck_level: 1,
@@ -78,6 +72,14 @@ impl Simulation {
         }
         self.state.tool.pos = cursor;
         self.state.tool.cooldown_left = (self.state.tool.cooldown_left - delta).max(0.0);
+
+        for agent in &mut self.fly_agents {
+            agent.update(delta, cursor, Vec2::ZERO, 0.0);
+        }
+        self.state.flies = self.fly_agents.iter().map(|a| a.snap.clone()).collect();
+        if let Some(first) = self.fly_agents.first() {
+            self.state.inspect_log = first.debug_summary();
+        }
     }
 
     pub fn click_attack(&mut self, cursor: Vec2) -> String {
@@ -91,10 +93,7 @@ impl Simulation {
             cursor.y,
             self.state.tool.kind.as_str()
         );
-        format!(
-            r#"{{"ok":true,"x":{:.1},"y":{:.1}}}"#,
-            cursor.x, cursor.y
-        )
+        format!(r#"{{"ok":true,"x":{:.1},"y":{:.1}}}"#, cursor.x, cursor.y)
     }
 
     pub fn toggle_pause(&mut self) -> bool {
