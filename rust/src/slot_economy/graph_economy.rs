@@ -34,6 +34,32 @@ pub fn is_valid_edge(from: usize, to: usize) -> Result<bool, &'static str> {
     Ok(ADJ_MATRIX[from][to] == 1)
 }
 
+/// Mengalikan dua matriks 6x6 bertipe `u32`.
+pub fn mat_mul_6x6(a: &[[u32; 6]; 6], b: &[[u32; 6]; 6]) -> [[u32; 6]; 6] {
+    let mut out = [[0u32; 6]; 6];
+    for i in 0..NODE_COUNT {
+        for j in 0..NODE_COUNT {
+            let mut sum = 0u32;
+            for k in 0..NODE_COUNT {
+                sum += a[i][k] * b[k][j];
+            }
+            out[i][j] = sum;
+        }
+    }
+    out
+}
+
+/// Menghitung matriks A^2 untuk jumlah lintasan sepanjang 2 langkah.
+pub fn adj_power_2() -> [[u32; 6]; 6] {
+    let mut a = [[0u32; 6]; 6];
+    for i in 0..NODE_COUNT {
+        for j in 0..NODE_COUNT {
+            a[i][j] = ADJ_MATRIX[i][j] as u32;
+        }
+    }
+    mat_mul_6x6(&a, &a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,5 +76,15 @@ mod tests {
         assert!(neighbors(6).is_err());
         assert!(is_valid_edge(0, 6).is_err());
         assert!(is_valid_edge(6, 0).is_err());
+    }
+
+    #[test]
+    fn adj_power_2_counts_two_step_paths() {
+        let a2 = adj_power_2();
+        let diag: Vec<u32> = (0..NODE_COUNT).map(|i| a2[i][i]).collect();
+        assert_eq!(diag, vec![2, 3, 3, 3, 3, 2]);
+        assert_eq!(a2[0][4], 1);
+        assert_eq!(a2[1][4], 2);
+        assert_eq!(a2[0][5], 0);
     }
 }
