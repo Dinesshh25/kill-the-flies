@@ -1,0 +1,62 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src\lib.rs (target\debug\deps\kill_the_flies-78223788a21ac602.exe)
+
+running 32 tests
+test slot_economy::economy::tests::buy_upgrade_and_tool_transactions_validate_coins_and_ownership ... ok
+test slot_economy::economy::tests::evaluate_reels_handles_all_three_outcomes_and_permutations ... ok
+test slot_economy::economy::tests::full_flow_builds_valid_panel_json_and_replays_rng_identically ... ok
+test slot_economy::economy::tests::milestone_and_soft_failure_enter_endless_without_resetting_progress ... ok
+test slot_economy::economy::tests::print_slot_economy_sample_json ... === CONTOH 5 PUTARAN SLOT (SEED 20261224) ===
+roll_1 = SlotRollResult { roll_no: 1, seed: 20261224, prev_fruit: Banana, reels: [Mango, Watermelon, Mango], active_fruit: Mango, outcome: TwoOfAKindPower, has_power_effect: true, is_mutation: false, drop_multiplier: 1, timer_duration: 18.0, bonus_coins: 0, pity_after: 0, coins_after: 90 }
+roll_2 = SlotRollResult { roll_no: 2, seed: 20261224, prev_fruit: Mango, reels: [Banana, Banana, Banana], active_fruit: Banana, outcome: ThreeOfAKindMutation, has_power_effect: true, is_mutation: true, drop_multiplier: 2, timer_duration: 25.0, bonus_coins: 0, pity_after: 0, coins_after: 80 }
+roll_3 = SlotRollResult { roll_no: 3, seed: 20261224, prev_fruit: Banana, reels: [Banana, Mango, Banana], active_fruit: Banana, outcome: TwoOfAKindPower, has_power_effect: true, is_mutation: false, drop_multiplier: 1, timer_duration: 18.0, bonus_coins: 0, pity_after: 0, coins_after: 70 }
+roll_4 = SlotRollResult { roll_no: 4, seed: 20261224, prev_fruit: Banana, reels: [Mango, Watermelon, Banana], active_fruit: Watermelon, outcome: AllDifferentHighest, has_power_effect: false, is_mutation: false, drop_multiplier: 1, timer_duration: 12.0, bonus_coins: 0, pity_after: 0, coins_after: 60 }
+roll_5 = SlotRollResult { roll_no: 5, seed: 20261224, prev_fruit: Banana, reels: [Mango, Banana, Mango], active_fruit: Mango, outcome: TwoOfAKindPower, has_power_effect: true, is_mutation: false, drop_multiplier: 1, timer_duration: 18.0, bonus_coins: 0, pity_after: 0, coins_after: 50 }
+slot_panel_view_json = {"coins":50,"score":0,"dmg":1,"click_cooldown":0.35,"upgrades":{"dmg_level":1,"cooldown_level":1,"luck_level":1},"next_costs":{"dmg_cost":15,"cooldown_cost":20,"luck_cost":25,"swatter_cost":40,"spray_cost":180},"owned_tools":{"hand":true,"swatter":false,"spray":false},"active_tool":"Hand","reels":["Mango","Banana","Mango"],"active_fruit":null,"last_outcome":"TwoOfAKindPower","has_power_effect":false,"is_mutation":false,"drop_multiplier":1,"timer_left":0.0,"roll_locked":false,"roll_count":5,"pity_counter":0,"last_state_fruit":"Mango","stationary_probs":[0.5,0.4,0.09999999999999992],"fruit_counts":{"banana":2,"mango":2,"watermelon":1},"fly_kills":{"black":0,"fruit":0,"mutant":0},"spawn_cap":8,"spawn_rate_sec":1.8,"anti_soft_lock_active":false,"elapsed_secs":91.0,"milestone_reached":false,"endless_mode":false}
+ok
+test slot_economy::economy::tests::roll_slot_enforces_lock_cost_determinism_and_bonus ... ok
+test slot_economy::economy::tests::slot_economy_state_tick_drop_and_anti_soft_lock ... ok
+test slot_economy::economy::tests::tool_specs_and_shop_formulas_match_balance ... ok
+test slot_economy::fruit_basis::tests::analyze_basis_checks_rank_nullity_and_nullspace_cases ... ok
+test slot_economy::fruit_basis::tests::fruit_attraction_rules_and_matrix_columns_are_accurate ... ok
+test slot_economy::fruit_basis::tests::print_fruit_basis_report_values ... === T10: ANGKA MENTAH BASIS, RANK & NULITAS BUAH ===
+normal = FruitBasisReport { matrix: [[1.0, 2.0, 3.0], [0.0, 1.0, 2.0], [0.0, 0.0, 1.0]], rref: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], pivot_cols: [0, 1, 2], rank: 3, nullity: 0, is_linearly_independent: true, nullspace_basis: [], nullspace_residual_norm: 0.0 }
+duplicate = FruitBasisReport { matrix: [[1.0, 2.0, 2.0], [0.0, 1.0, 1.0], [0.0, 0.0, 0.0]], rref: [[1.0, 0.0, 0.0], [0.0, 1.0, 1.0], [0.0, 0.0, 0.0]], pivot_cols: [0, 1], rank: 2, nullity: 1, is_linearly_independent: false, nullspace_basis: [[0.0, -1.0, 1.0]], nullspace_residual_norm: 0.0 }
+linear_combo_hypothesis = FruitBasisReport { matrix: [[1.0, 2.0, 3.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]], rref: [[1.0, 0.0, -1.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]], pivot_cols: [0, 1], rank: 2, nullity: 1, is_linearly_independent: false, nullspace_basis: [[1.0, -2.0, 1.0]], nullspace_residual_norm: 0.0 }
+solve(default, [6,3,1]) = Unique { coeffs: [1.0, 1.0, 1.0], residual_norm: 0.0 }
+solve(default, [1,2,3]) = Unique { coeffs: [0.0, -4.0, 3.0], residual_norm: 0.0 }
+ok
+test slot_economy::fruit_basis::tests::rref_3x3_handles_full_rank_duplicate_and_row_swap ... ok
+test slot_economy::fruit_basis::tests::solve_attraction_combination_handles_unique_infinite_and_inconsistent ... ok
+test slot_economy::graph_economy::tests::adj_power_2_counts_two_step_paths ... ok
+test slot_economy::graph_economy::tests::bfs_has_path_checks_connectivity_and_bounds ... ok
+test slot_economy::graph_economy::tests::edge_vector_distance_and_velocity_follow_node_coords ... ok
+test slot_economy::graph_economy::tests::graph_degrees_and_edges_match_adj_matrix ... ok
+test slot_economy::graph_economy::tests::hits_to_kill_and_coin_drop_match_tier_values ... ok
+test slot_economy::graph_economy::tests::print_graph_spl_report_values ... === T01: ANGKA MENTAH GRAF 6x6 & SPL ===
+adj_power_2 = [[2, 1, 1, 1, 1, 0], [1, 3, 1, 0, 2, 1], [1, 1, 3, 2, 0, 1], [1, 0, 2, 3, 1, 1], [1, 2, 0, 1, 3, 1], [0, 1, 1, 1, 1, 2]]
+edge A->B: vec=(310, -10), distance=310.16124838541646
+edge E->F: vec=(280, -20), distance=280.713376952364
+solve_coin_target_spl(10.0, 59.0) = Unique { x: 7.0, y: 3.0, det: 13.0, residual_norm: 0.0 }
+ok
+test slot_economy::graph_economy::tests::solve_spl_2x2_handles_unique_and_boundary_cases ... ok
+test slot_economy::local_types::tests::fruit_counts_and_fly_kills_track_per_variant ... ok
+test slot_economy::local_types::tests::owned_tools_defaults_to_hand_and_unlocks_all ... ok
+test slot_economy::local_types::tests::slot_panel_view_round_trips_serde_json ... ok
+test slot_economy::markov::tests::characteristic_poly_matches_default_and_vanishes_at_one ... ok
+test slot_economy::markov::tests::print_markov_report_values ... === T13: ANGKA MENTAH MARKOV, EIGENVEKTOR & SIMULASI ===
+default_eigen = MarkovReport { matrix: [[0.4, 0.65, 0.4], [0.55, 0.2, 0.45], [0.05, 0.15, 0.15]], lambda: 1.0, char_poly: CharacteristicPoly3x3 { trace: 0.7500000000000001, det: -0.025, c2: -0.7500000000000001, c1: -0.275, c0: 0.025, eval_at_one: -1.3183898417423734e-16 }, eigenvector_raw: [5.0000000000000036, 4.0000000000000036, 1.0], stationary_probs: [0.5, 0.4, 0.09999999999999992], residual_vec: [0.0, 0.0, 5.551115123125783e-17], residual_norm: 5.551115123125783e-17 }
+luck_6_pity_0_eigen = MarkovReport { matrix: [[0.30000000000000004, 0.55, 0.30000000000000004], [0.6100000000000001, 0.26, 0.51], [0.09000000000000001, 0.19, 0.19]], lambda: 1.0, char_poly: CharacteristicPoly3x3 { trace: 0.75, det: -0.024999999999999998, c2: -0.75, c1: -0.2750000000000001, c0: 0.024999999999999998, eval_at_one: -7.979727989493313e-17 }, eigenvector_raw: [2.7534246575342487, 2.9589041095890436, 1.0], stationary_probs: [0.4102040816326531, 0.4408163265306123, 0.1489795918367346], residual_vec: [0.0, 0.0, 8.326672684688674e-17], residual_norm: 8.326672684688674e-17 }
+default_sim_100k = MarkovSimulationReport { seed: 20261224, roll_steps: 100000, total_fruit_draws: 300000, counts: [150006, 119789, 30205], empirical_probs: [0.50002, 0.3992966666666667, 0.10068333333333333], theoretical_probs: [0.5, 0.4, 0.09999999999999992], max_abs_error: 0.0007033333333333336, two_same_count: 75941, mutation_three_same_count: 9893, mutation_rate: 0.09893, watermelon_mutation_count: 238 }
+luck_6_pity_0_sim_100k = MarkovSimulationReport { seed: 20261224, roll_steps: 100000, total_fruit_draws: 300000, counts: [123110, 131935, 44955], empirical_probs: [0.41036666666666666, 0.43978333333333336, 0.14985], theoretical_probs: [0.4102040816326531, 0.4408163265306123, 0.1489795918367346], max_abs_error: 0.001032993197278953, two_same_count: 74494, mutation_three_same_count: 7255, mutation_rate: 0.07255, watermelon_mutation_count: 534 }
+ok
+test slot_economy::markov::tests::sampling_and_three_reel_roll_are_deterministic_and_validated ... ok
+test slot_economy::markov::tests::simulate_chain_converges_to_stationary_distribution_and_is_reproducible ... ok
+test slot_economy::markov::tests::stationary_distribution_computes_exact_eigenvector_and_rejects_degenerate ... ok
+test slot_economy::markov::tests::transition_matrices_are_valid_column_stochastic ... ok
+test slot_economy::rng::tests::identical_seed_produces_identical_sequences ... ok
+test slot_economy::rng::tests::replay_from_seed_matches_eighth_output ... ok
+test slot_economy::rng::tests::unit_samples_are_within_half_open_unit_interval ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.34s
+
