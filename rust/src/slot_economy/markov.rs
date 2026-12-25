@@ -329,6 +329,7 @@ pub fn simulate_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slot_economy::rng::DEFAULT_REPORT_SEED;
 
     #[test]
     fn transition_matrices_are_valid_column_stochastic() {
@@ -453,5 +454,27 @@ mod tests {
         );
         assert!(report_a.max_abs_error < 0.01);
         assert!(simulate_chain(&p, FruitKind::Banana, 20261224, 0).is_err());
+    }
+
+    #[test]
+    fn print_markov_report_values() {
+        let base_p = default_transition_matrix();
+        let luck_p = transition_matrix_with_luck(6, 0);
+
+        let base_eigen = stationary_distribution(&base_p).unwrap();
+        let luck_eigen = stationary_distribution(&luck_p).unwrap();
+        let base_sim = simulate_chain(&base_p, FruitKind::Banana, DEFAULT_REPORT_SEED, 100_000).unwrap();
+        let luck_sim = simulate_chain(&luck_p, FruitKind::Banana, DEFAULT_REPORT_SEED, 100_000).unwrap();
+
+        assert!(base_eigen.residual_norm < EPSILON);
+        assert!(luck_eigen.residual_norm < EPSILON);
+        assert!(base_sim.max_abs_error < 0.01);
+        assert!(luck_sim.max_abs_error < 0.01);
+
+        println!("=== T13: ANGKA MENTAH MARKOV, EIGENVEKTOR & SIMULASI ===");
+        println!("default_eigen = {:?}", base_eigen);
+        println!("luck_6_pity_0_eigen = {:?}", luck_eigen);
+        println!("default_sim_100k = {:?}", base_sim);
+        println!("luck_6_pity_0_sim_100k = {:?}", luck_sim);
     }
 }
