@@ -1,3 +1,4 @@
+use crate::slot_economy::rng::SplitMix64;
 use crate::types::{EPSILON, FruitKind};
 use serde::{Deserialize, Serialize};
 
@@ -213,6 +214,37 @@ pub fn stationary_distribution(p: &[[f64; 3]; 3]) -> Result<MarkovReport, &'stat
     })
 }
 
+/// Mengambil sampel buah berikutnya berdasarkan kolom `prev` pada matriks transisi `p`.
+pub fn sample_next_fruit(
+    p: &[[f64; 3]; 3],
+    prev: FruitKind,
+    rng: &mut SplitMix64,
+) -> Result<FruitKind, &'static str> {
+    validate_column_stochastic(p)?;
+    let u = rng.next_f64_unit();
+    let col = fruit_index(prev);
+    let next = if u < p[0][col] {
+        FruitKind::Banana
+    } else if u < p[0][col] + p[1][col] {
+        FruitKind::Mango
+    } else {
+        FruitKind::Watermelon
+    };
+    Ok(next)
+}
+
+/// Melakukan satu putaran 3-reel berantai menggunakan transisi Markov dan RNG deterministik.
+pub fn roll_three_reels(
+    p: &[[f64; 3]; 3],
+    prev: FruitKind,
+    rng: &mut SplitMix64,
+) -> Result<[FruitKind; 3], &'static str> {
+    let r0 = sample_next_fruit(p, prev, rng)?;
+    let r1 = sample_next_fruit(p, r0, rng)?;
+    let r2 = sample_next_fruit(p, r1, rng)?;
+    Ok([r0, r1, r2])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,5 +320,42 @@ mod tests {
 
         let non_stochastic = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.2, 0.0, 0.0]];
         assert!(stationary_distribution(&non_stochastic).is_err());
+    }
+
+    #[test]
+    fn sampling_and_three_reel_roll_are_deterministic_and_validated() {
+        let p = default_transition_matrix();
+        let mut rng_a = SplitMix64::new(20261224);
+        let mut rng_b = SplitMix64::new(20261224);
+        for _ in 0..10 {
+            assert_eq!(
+                roll_three_reels(&p, FruitKind::Banana, &mut rng_a),
+                roll_three_reels(&p, FruitKind::Banana, &mut rng_b)
+            );
+        }
+
+        let det_mango = [
+            [0.0, 0.0, 0.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 0.0, 0.0],
+        ];
+        assert_eq!(
+            sample_next_fruit(&det_mango, FruitKind::Banana, &mut rng_a),
+            Ok(FruitKind::Mango)
+        );
+
+        let det_watermelon = [
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [1.0, 1.0, 1.0],
+        ];
+        assert_eq!(
+            sample_next_fruit(&det_watermelon, FruitKind::Mango, &mut rng_a),
+            Ok(FruitKind::Watermelon)
+        );
+
+        let invalid = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.0, 0.0]];
+        assert!(sample_next_fruit(&invalid, FruitKind::Banana, &mut rng_a).is_err());
+        assert!(roll_three_reels(&invalid, FruitKind::Banana, &mut rng_a).is_err());
     }
 }
