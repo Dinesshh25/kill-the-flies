@@ -109,6 +109,110 @@ pub fn characteristic_poly_3x3(p: &[[f64; 3]; 3]) -> CharacteristicPoly3x3 {
     }
 }
 
+/// Laporan distribusi stasioner dan residu eigen (P v = lambda v, lambda = 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarkovReport {
+    pub matrix: [[f64; 3]; 3],
+    pub lambda: f64,
+    pub char_poly: CharacteristicPoly3x3,
+    pub eigenvector_raw: [f64; 3],
+    pub stationary_probs: [f64; 3],
+    pub residual_vec: [f64; 3],
+    pub residual_norm: f64,
+}
+
+/// Menghitung distribusi stasioner tunggal untuk matriks kolom-stokastik 3x3.
+pub fn stationary_distribution(p: &[[f64; 3]; 3]) -> Result<MarkovReport, &'static str> {
+    validate_column_stochastic(p)?;
+
+    let mut aug = [
+        [p[0][0] - 1.0, p[0][1], p[0][2], 0.0],
+        [p[1][0], p[1][1] - 1.0, p[1][2], 0.0],
+        [1.0, 1.0, 1.0, 1.0],
+    ];
+
+    for col in 0..3 {
+        let mut best_row = col;
+        let mut best_abs = aug[col][col].abs();
+        for row in (col + 1)..3 {
+            let candidate = aug[row][col].abs();
+            if candidate > best_abs {
+                best_abs = candidate;
+                best_row = row;
+            }
+        }
+        if best_abs <= EPSILON {
+            return Err("Distribusi stasioner tidak tunggal (ruang eigen lambda = 1 berdimensi > 1)");
+        }
+        if best_row != col {
+            aug.swap(best_row, col);
+        }
+
+        let pivot = aug[col][col];
+        for c in col..4 {
+            aug[col][c] /= pivot;
+        }
+        aug[col][col] = 1.0;
+
+        for row in 0..3 {
+            if row == col {
+                continue;
+            }
+            let factor = aug[row][col];
+            for c in col..4 {
+                aug[row][c] -= factor * aug[col][c];
+            }
+            aug[row][col] = 0.0;
+        }
+    }
+
+    let mut stationary_probs = [aug[0][3], aug[1][3], aug[2][3]];
+    for v in &mut stationary_probs {
+        if *v < -EPSILON {
+            return Err("Solusi stasioner menghasilkan probabilitas negatif");
+        }
+        if *v < 0.0 || *v == 0.0 {
+            *v = 0.0;
+        }
+    }
+
+    let min_pos = stationary_probs
+        .iter()
+        .copied()
+        .filter(|&v| v > EPSILON)
+        .fold(f64::INFINITY, f64::min);
+    let eigenvector_raw = if min_pos.is_finite() {
+        [
+            stationary_probs[0] / min_pos,
+            stationary_probs[1] / min_pos,
+            stationary_probs[2] / min_pos,
+        ]
+    } else {
+        stationary_probs
+    };
+
+    let pv = mat_vec_mul_3x3(p, stationary_probs);
+    let residual_vec = [
+        pv[0] - stationary_probs[0],
+        pv[1] - stationary_probs[1],
+        pv[2] - stationary_probs[2],
+    ];
+    let residual_norm = (residual_vec[0] * residual_vec[0]
+        + residual_vec[1] * residual_vec[1]
+        + residual_vec[2] * residual_vec[2])
+        .sqrt();
+
+    Ok(MarkovReport {
+        matrix: *p,
+        lambda: 1.0,
+        char_poly: characteristic_poly_3x3(p),
+        eigenvector_raw,
+        stationary_probs,
+        residual_vec,
+        residual_norm,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +260,33 @@ mod tests {
 
         let boosted_poly = characteristic_poly_3x3(&transition_matrix_with_luck(6, 0));
         assert!(boosted_poly.eval_at_one.abs() < EPSILON);
+    }
+
+    #[test]
+    fn stationary_distribution_computes_exact_eigenvector_and_rejects_degenerate() {
+        let base = stationary_distribution(&default_transition_matrix()).unwrap();
+        let expected_probs = [0.50, 0.40, 0.10];
+        let expected_raw = [5.0, 4.0, 1.0];
+        for i in 0..3 {
+            assert!((base.stationary_probs[i] - expected_probs[i]).abs() < EPSILON);
+            assert!((base.eigenvector_raw[i] - expected_raw[i]).abs() < EPSILON);
+        }
+        let sum_base: f64 = base.stationary_probs.iter().sum();
+        assert!((sum_base - 1.0).abs() < EPSILON);
+        assert!(base.residual_norm < EPSILON);
+
+        let boosted = stationary_distribution(&transition_matrix_with_luck(6, 0)).unwrap();
+        assert!(boosted.stationary_probs[0] < base.stationary_probs[0]);
+        assert!(boosted.stationary_probs[1] > base.stationary_probs[1]);
+        assert!(boosted.stationary_probs[2] > base.stationary_probs[2]);
+        let sum_boosted: f64 = boosted.stationary_probs.iter().sum();
+        assert!((sum_boosted - 1.0).abs() < EPSILON);
+        assert!(boosted.residual_norm < EPSILON);
+
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(stationary_distribution(&identity).is_err());
+
+        let non_stochastic = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.2, 0.0, 0.0]];
+        assert!(stationary_distribution(&non_stochastic).is_err());
     }
 }
