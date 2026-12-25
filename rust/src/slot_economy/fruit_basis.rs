@@ -419,4 +419,29 @@ mod tests {
             LinearCombinationResult::NoSolution { rank: 2 }
         );
     }
+
+    #[test]
+    fn print_fruit_basis_report_values() {
+        let normal = analyze_basis(default_fruit_matrix());
+        let dup = analyze_basis(duplicate_fruit_matrix());
+        let combo = analyze_basis([[1.0, 2.0, 3.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]]);
+        let target_a = solve_attraction_combination(default_fruit_matrix(), [6.0, 3.0, 1.0]);
+        let target_b = solve_attraction_combination(default_fruit_matrix(), [1.0, 2.0, 3.0]);
+
+        assert_eq!(normal.rank, 3);
+        assert_eq!(normal.nullity, 0);
+        assert_eq!(dup.rank, 2);
+        assert_eq!(dup.nullity, 1);
+        assert_eq!(combo.rank, 2);
+        assert_eq!(combo.nullity, 1);
+        assert!(matches!(target_a, LinearCombinationResult::Unique { .. }));
+        assert!(matches!(target_b, LinearCombinationResult::Unique { .. }));
+
+        println!("=== T10: ANGKA MENTAH BASIS, RANK & NULITAS BUAH ===");
+        println!("normal = {:?}", normal);
+        println!("duplicate = {:?}", dup);
+        println!("linear_combo_hypothesis = {:?}", combo);
+        println!("solve(default, [6,3,1]) = {:?}", target_a);
+        println!("solve(default, [1,2,3]) = {:?}", target_b);
+    }
 }
