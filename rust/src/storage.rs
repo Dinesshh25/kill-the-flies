@@ -751,4 +751,149 @@ mod tests {
             .unwrap();
         assert!(db.list_slot_history(10).is_err());
     }
+
+    fn snapshot_from_economy(econ: &crate::slot_economy::economy::SlotEconomy) -> ExtendedSaveData {
+        ExtendedSaveData {
+            coins: econ.coins,
+            dmg_level: econ.upgrades.dmg_level,
+            cooldown_level: econ.upgrades.cooldown_level,
+            luck_level: econ.upgrades.luck_level,
+            active_tool: econ.active_tool,
+            rng_seed: econ.rng_seed(),
+            has_swatter: econ.owned_tools.swatter,
+            has_spray: econ.owned_tools.spray,
+            score: econ.score,
+            roll_count: econ.slot_roll_count(),
+            pity_counter: econ.pity_counter,
+            last_fruit: econ.last_state_fruit,
+            collected_banana: econ.fruit_counts.banana,
+            collected_mango: econ.fruit_counts.mango,
+            collected_watermelon: econ.fruit_counts.watermelon,
+            kills_black: econ.fly_kills.black,
+            kills_fruit: econ.fly_kills.fruit,
+            kills_mutant: econ.fly_kills.mutant,
+            milestone_reached: econ.milestone_reached,
+            endless_mode: econ.endless_mode,
+        }
+    }
+
+    #[test]
+    fn file_persistence_survives_reopen_and_preserves_slot_history() {
+        use crate::slot_economy::economy::SlotEconomy;
+        use crate::types::FlyTier;
+
+        let path = temp_db_path("reopen_persist");
+        cleanup_db_files(&path);
+
+        let mut econ = SlotEconomy::new(20261224);
+        econ.coins = 100;
+        let mut expected_history = Vec::new();
+        for _ in 0..5 {
+            let res = econ.roll_slot().unwrap();
+            expected_history.push(SlotHistoryEntry::from(&res));
+            econ.tick(res.timer_duration);
+        }
+        econ.on_fly_killed(FlyTier::Black);
+        econ.on_fly_killed(FlyTier::Fruit);
+        let expected_save = snapshot_from_economy(&econ);
+
+        {
+            let db = SaveDb::open(&path).unwrap();
+            db.save_extended(&expected_save).unwrap();
+            for entry in &expected_history {
+                db.record_slot_roll(entry).unwrap();
+            }
+        }
+
+        let reopened = SaveDb::open(&path).unwrap();
+        assert_eq!(reopened.load_extended().unwrap(), Some(expected_save));
+        assert_eq!(reopened.count_slot_history().unwrap(), 5);
+        assert_eq!(reopened.list_slot_history(10).unwrap(), expected_history);
+        drop(reopened);
+
+        cleanup_db_files(&path);
+    }
+
+    #[test]
+    fn print_storage_appendix_dump() {
+        use crate::slot_economy::economy::SlotEconomy;
+        use crate::types::FlyTier;
+
+        let db = SaveDb::open(":memory:").unwrap();
+        let mut econ = SlotEconomy::new(20261224);
+        econ.coins = 100;
+
+        let mut history = Vec::new();
+        for _ in 0..5 {
+            let res = econ.roll_slot().unwrap();
+            let entry = SlotHistoryEntry::from(&res);
+            db.record_slot_roll(&entry).unwrap();
+            history.push(entry);
+            econ.tick(res.timer_duration);
+        }
+        econ.on_fly_killed(FlyTier::Black);
+        econ.on_fly_killed(FlyTier::Fruit);
+        econ.buy_tool(ToolKind::Swatter).unwrap();
+
+        let saved = snapshot_from_economy(&econ);
+        db.save_extended(&saved).unwrap();
+        let reloaded = db.load_extended().unwrap().unwrap();
+        let reloaded_history = db.list_slot_history(10).unwrap();
+
+        assert_eq!(saved, reloaded);
+        assert_eq!(history, reloaded_history);
+
+        println!("=== LAMPIRAN B: DUMP TABEL SQLITE player_progress (schema_version={}) ===", CURRENT_SCHEMA_VERSION);
+        println!(
+            "id | schema_version | coins | dmg_lvl | cd_lvl | luck_lvl | active_tool | has_swatter | has_spray | score | roll_count | pity | last_fruit | col_b | col_m | col_w | kill_b | kill_f | kill_m | milestone | endless | rng_seed"
+        );
+        println!(
+            "1 | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            CURRENT_SCHEMA_VERSION,
+            reloaded.coins,
+            reloaded.dmg_level,
+            reloaded.cooldown_level,
+            reloaded.luck_level,
+            reloaded.active_tool.as_str(),
+            bool_to_int(reloaded.has_swatter),
+            bool_to_int(reloaded.has_spray),
+            reloaded.score,
+            reloaded.roll_count,
+            reloaded.pity_counter,
+            fruit_to_db(reloaded.last_fruit),
+            reloaded.collected_banana,
+            reloaded.collected_mango,
+            reloaded.collected_watermelon,
+            reloaded.kills_black,
+            reloaded.kills_fruit,
+            reloaded.kills_mutant,
+            bool_to_int(reloaded.milestone_reached),
+            bool_to_int(reloaded.endless_mode),
+            reloaded.rng_seed
+        );
+
+        println!("=== LAMPIRAN B: DUMP TABEL SQLITE slot_history (5 baris) ===");
+        println!("roll_no | seed | prev_fruit | reels | active_fruit | outcome | bonus_coins | pity_after | coins_after");
+        for e in &reloaded_history {
+            println!(
+                "{} | {} | {} | [{}, {}, {}] | {} | {} | {} | {} | {}",
+                e.roll_no,
+                e.seed,
+                fruit_to_db(e.prev_fruit),
+                fruit_to_db(e.reels[0]),
+                fruit_to_db(e.reels[1]),
+                fruit_to_db(e.reels[2]),
+                fruit_to_db(e.active_fruit),
+                outcome_to_db(e.outcome),
+                e.bonus_coins,
+                e.pity_after,
+                e.coins_after
+            );
+        }
+
+        println!("=== VERIFIKASI ROUND-TRIP BAB 4.8 ===");
+        println!("player_progress_match = {}", saved == reloaded);
+        println!("slot_history_count = {}", reloaded_history.len());
+        println!("slot_history_match = {}", history == reloaded_history);
+    }
 }
