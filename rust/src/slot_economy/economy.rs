@@ -1,5 +1,10 @@
-use crate::slot_economy::local_types::{NextUpgradeCosts, SlotOutcome, UpgradeKind, UpgradeLevels};
-use crate::types::{BASE_DMG, FruitKind, ToolKind};
+use crate::slot_economy::fruit_basis::can_attract_fly;
+use crate::slot_economy::graph_economy::coin_drop;
+use crate::slot_economy::local_types::{
+    FlyKills, FruitCounts, NextUpgradeCosts, OwnedTools, SlotOutcome, UpgradeKind, UpgradeLevels,
+};
+use crate::slot_economy::rng::SplitMix64;
+use crate::types::{BASE_DMG, FlyTier, FruitKind, SLOT_COST, ToolKind};
 use serde::{Deserialize, Serialize};
 
 /// Spesifikasi dasar setiap alat (harga, setengah panjang/lebar, cooldown, bonus DMG).
@@ -151,6 +156,134 @@ pub fn evaluate_reels(reels: [FruitKind; 3]) -> ReelEvaluation {
     }
 }
 
+/// State lengkap mesin slot 3-reel, toko upgrade, alat, koleksi, dan ekonomi permainan.
+#[derive(Debug, Clone)]
+pub struct SlotEconomy {
+    pub coins: u64,
+    pub score: u64,
+    pub upgrades: UpgradeLevels,
+    pub owned_tools: OwnedTools,
+    pub active_tool: ToolKind,
+    pub reels: [FruitKind; 3],
+    pub active_fruit: Option<FruitKind>,
+    pub last_outcome: Option<SlotOutcome>,
+    pub has_power_effect: bool,
+    pub is_mutation: bool,
+    pub drop_multiplier: u32,
+    pub timer_left: f64,
+    pub roll_locked: bool,
+    pub pity_counter: u32,
+    pub last_state_fruit: FruitKind,
+    pub fruit_counts: FruitCounts,
+    pub fly_kills: FlyKills,
+    pub elapsed_secs: f64,
+    pub milestone_reached: bool,
+    pub endless_mode: bool,
+    pub rng: SplitMix64,
+}
+
+impl SlotEconomy {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            coins: 0,
+            score: 0,
+            upgrades: UpgradeLevels::default(),
+            owned_tools: OwnedTools::default(),
+            active_tool: ToolKind::Hand,
+            reels: [FruitKind::Banana; 3],
+            active_fruit: None,
+            last_outcome: None,
+            has_power_effect: false,
+            is_mutation: false,
+            drop_multiplier: 1,
+            timer_left: 0.0,
+            roll_locked: false,
+            pity_counter: 0,
+            last_state_fruit: FruitKind::Banana,
+            fruit_counts: FruitCounts::default(),
+            fly_kills: FlyKills::default(),
+            elapsed_secs: 0.0,
+            milestone_reached: false,
+            endless_mode: false,
+            rng: SplitMix64::new(seed),
+        }
+    }
+
+    /// Memajukan waktu simulasi ekonomi dan membuka kunci roll saat timer buah habis.
+    pub fn tick(&mut self, delta: f64) {
+        if !delta.is_finite() || delta <= 0.0 {
+            return;
+        }
+        self.elapsed_secs += delta;
+        if self.roll_locked {
+            self.timer_left = (self.timer_left - delta).max(0.0);
+            if self.timer_left <= 0.0 {
+                self.roll_locked = false;
+                self.active_fruit = None;
+                self.has_power_effect = false;
+                self.is_mutation = false;
+                self.drop_multiplier = 1;
+            }
+        }
+    }
+
+    /// Mencatat lalat yang dikalahkan, menambahkan koin/skor, dan mengembalikan jumlah koin.
+    pub fn on_fly_killed(&mut self, tier: FlyTier) -> u64 {
+        let reward = coin_drop(tier, self.drop_multiplier);
+        self.coins = self.coins.saturating_add(reward);
+        self.score = self.score.saturating_add(reward);
+        self.fly_kills.add(tier);
+        reward
+    }
+
+    /// Anti-soft-lock: wajib memunculkan Lalat Hitam saat koin pemain di bawah harga slot.
+    pub fn should_force_black_fly(&self) -> bool {
+        self.coins < SLOT_COST
+    }
+
+    pub fn active_spawn_cap(&self) -> usize {
+        if self.is_mutation {
+            DEFAULT_SPAWN_CAP + 2
+        } else {
+            DEFAULT_SPAWN_CAP
+        }
+    }
+
+    pub fn active_spawn_rate_sec(&self) -> f64 {
+        if self.is_mutation {
+            DEFAULT_SPAWN_RATE_SEC * 0.6
+        } else if self.has_power_effect {
+            DEFAULT_SPAWN_RATE_SEC * 0.85
+        } else {
+            DEFAULT_SPAWN_RATE_SEC
+        }
+    }
+
+    /// Memeriksa apakah jenis lalat boleh ditarik saat ini (tanpa buah aktif hanya Hitam).
+    pub fn can_attract_tier(&self, tier: FlyTier) -> bool {
+        match self.active_fruit {
+            Some(fruit) => can_attract_fly(fruit, tier),
+            None => tier == FlyTier::Black,
+        }
+    }
+
+    pub fn current_dmg(&self) -> u32 {
+        effective_dmg(self.active_tool, self.upgrades.dmg_level)
+    }
+
+    pub fn current_cooldown(&self) -> f64 {
+        effective_cooldown(self.active_tool, self.upgrades.cooldown_level)
+    }
+
+    pub fn rng_seed(&self) -> u64 {
+        self.rng.seed()
+    }
+
+    pub fn roll_count(&self) -> u64 {
+        self.rng.roll_count()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,5 +344,47 @@ mod tests {
         assert!(!diff.has_power_effect && !diff.is_mutation);
         assert_eq!(diff.drop_multiplier, 1);
         assert_eq!(diff.timer_duration, SLOT_TIMER_ALL_DIFFERENT);
+    }
+
+    #[test]
+    fn slot_economy_state_tick_drop_and_anti_soft_lock() {
+        let mut econ = SlotEconomy::new(20261224);
+        assert_eq!(econ.coins, 0);
+        assert!(econ.should_force_black_fly());
+        assert_eq!(econ.current_dmg(), 1);
+        assert!(econ.can_attract_tier(FlyTier::Black));
+        assert!(!econ.can_attract_tier(FlyTier::Fruit));
+        assert!(!econ.can_attract_tier(FlyTier::Mutant));
+
+        econ.tick(-5.0);
+        assert_eq!(econ.elapsed_secs, 0.0);
+
+        let r1 = econ.on_fly_killed(FlyTier::Black);
+        assert_eq!(r1, 2);
+        assert_eq!(econ.coins, 2);
+        assert!(econ.should_force_black_fly());
+
+        econ.drop_multiplier = 2;
+        let r2 = econ.on_fly_killed(FlyTier::Fruit);
+        assert_eq!(r2, 30);
+        assert_eq!(econ.coins, 32);
+        assert_eq!(econ.score, 32);
+        assert!(!econ.should_force_black_fly());
+        assert_eq!(econ.fly_kills.total(), 2);
+
+        econ.roll_locked = true;
+        econ.active_fruit = Some(FruitKind::Watermelon);
+        econ.has_power_effect = true;
+        econ.is_mutation = true;
+        econ.timer_left = 10.0;
+        assert_eq!(econ.active_spawn_cap(), DEFAULT_SPAWN_CAP + 2);
+        assert!((econ.active_spawn_rate_sec() - DEFAULT_SPAWN_RATE_SEC * 0.6).abs() < EPSILON);
+
+        econ.tick(10.0);
+        assert!(!econ.roll_locked);
+        assert_eq!(econ.active_fruit, None);
+        assert_eq!(econ.drop_multiplier, 1);
+        assert!(!econ.has_power_effect);
+        assert!(!econ.is_mutation);
     }
 }
