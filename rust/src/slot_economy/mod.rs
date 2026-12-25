@@ -9,3 +9,4 @@ pub mod local_types;
 pub mod graph_economy;
 pub mod fruit_basis;
 pub mod markov;
+pub mod economy;
