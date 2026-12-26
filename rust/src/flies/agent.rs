@@ -3,11 +3,17 @@ use crate::slot_economy::graph_economy::{is_valid_edge, neighbors};
 use crate::types::{FlySnapshot, FlyState, FlyTier, Vec2, GRAPH_NODES};
 
 const PATROL_SPEED: f64 = 110.0;
+const FLEE_SPEED: f64 = 290.0;
+const FLEE_DURATION: f64 = 0.9;
+const REST_DURATION: f64 = 1.1;
+const TAKEOFF_DELAY: f64 = 0.25;
 
 pub struct FlyAgent {
     pub snap: FlySnapshot,
     pub heading: Vec2,
     route_step: usize,
+    state_time_left: f64,
+    takeoff_time_left: Option<f64>,
 }
 
 impl FlyAgent {
@@ -39,6 +45,8 @@ impl FlyAgent {
             },
             heading,
             route_step: 0,
+            state_time_left: 0.0,
+            takeoff_time_left: None,
         })
     }
 
@@ -50,6 +58,29 @@ impl FlyAgent {
     /// Sensor melingkar milik kursor, dengan radius yang ditentukan pemanggil.
     pub fn within_cursor_sensor(&self, cursor: Vec2, radius: f64) -> bool {
         radius.is_finite() && self.snap.pos.sub(cursor).norm() <= radius
+    }
+
+    /// Memajukan perilaku lalat. `None` berarti kursor berada di luar arena.
+    pub fn update(&mut self, delta: f64, cursor: Option<Vec2>) {
+        if !delta.is_finite() || delta <= 0.0 {
+            return;
+        }
+        match self.snap.state {
+            FlyState::Patrolling => {
+                if let Some(detection) = cursor.and_then(|pos| self.sense_cursor(pos)) {
+                    self.start_flee(detection.escape_direction);
+                    self.step_flee(delta);
+                } else {
+                    self.step_patrol(delta);
+                }
+            }
+            FlyState::Fleeing => self.step_flee(delta),
+            FlyState::Resting => {
+                let detection = cursor.and_then(|pos| self.sense_cursor(pos));
+                self.step_rest(delta, detection);
+            }
+            FlyState::WallSliding => {}
+        }
     }
 
     /// Bergerak sampai satu node per langkah dan memilih sisi berikutnya saat tiba.
@@ -88,6 +119,45 @@ impl FlyAgent {
         self.pick_next_target(None);
         self.snap.state = FlyState::Patrolling;
         self.snap.vel = Vec2::ZERO;
+        self.state_time_left = 0.0;
+        self.takeoff_time_left = None;
+    }
+
+    fn start_flee(&mut self, direction: Vec2) {
+        self.heading = direction;
+        self.snap.vel = direction.scale(FLEE_SPEED);
+        self.snap.state = FlyState::Fleeing;
+        self.state_time_left = FLEE_DURATION;
+        self.takeoff_time_left = None;
+    }
+
+    fn step_flee(&mut self, delta: f64) {
+        let travel_time = delta.min(self.state_time_left);
+        self.snap.pos = self.snap.pos.add(self.snap.vel.scale(travel_time));
+        self.state_time_left -= travel_time;
+        if self.state_time_left <= 0.0 {
+            self.snap.state = FlyState::Resting;
+            self.snap.vel = Vec2::ZERO;
+            self.state_time_left = REST_DURATION;
+        }
+    }
+
+    fn step_rest(&mut self, delta: f64, detection: Option<CursorDetection>) {
+        self.state_time_left = (self.state_time_left - delta).max(0.0);
+        if let Some(detection) = detection {
+            let wait = self.takeoff_time_left.get_or_insert(TAKEOFF_DELAY);
+            let waited = delta.min(*wait);
+            *wait -= waited;
+            if *wait <= 0.0 {
+                self.start_flee(detection.escape_direction);
+                self.step_flee(delta - waited);
+            }
+        } else {
+            self.takeoff_time_left = None;
+            if self.state_time_left <= 0.0 {
+                self.resume_patrol();
+            }
+        }
     }
 
     fn pick_next_target(&mut self, previous: Option<usize>) {
@@ -203,5 +273,67 @@ mod tests {
         assert!(fly.within_cursor_sensor(cursor, 75.0));
         assert!(!fly.within_cursor_sensor(cursor, 74.0));
         assert!(!fly.within_cursor_sensor(cursor, f64::NAN));
+    }
+
+    #[test]
+    fn detecting_cursor_from_front_starts_a_timed_diagonal_flight() {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
+        let start = Vec2::new(500.0, 300.0);
+        fly.snap.pos = start;
+        fly.heading = Vec2::new(1.0, 0.0);
+        fly.update(0.1, Some(start.add(Vec2::new(80.0, 25.0))));
+
+        assert_eq!(fly.snap.state, FlyState::Fleeing);
+        assert!(fly.snap.pos.x < start.x && fly.snap.pos.y < start.y);
+        assert!((fly.snap.vel.norm() - FLEE_SPEED).abs() < EPSILON);
+
+        fly.update(FLEE_DURATION, None);
+        assert_eq!(fly.snap.state, FlyState::Resting);
+        assert_eq!(fly.snap.vel, Vec2::ZERO);
+        assert!((fly.snap.pos.sub(start).norm() - FLEE_SPEED * FLEE_DURATION).abs() < EPSILON);
+    }
+
+    fn fly_resting_near_e() -> FlyAgent {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
+        let start = Vec2::new(220.0, 500.0);
+        fly.snap.pos = start;
+        fly.heading = Vec2::new(1.0, 0.0);
+        fly.update(FLEE_DURATION, Some(start.add(Vec2::new(-40.0, 0.0))));
+        assert_eq!(fly.snap.state, FlyState::Resting);
+        assert!((fly.snap.pos.x - 481.0).abs() < EPSILON);
+        assert_eq!(fly.snap.pos.y, start.y);
+        fly
+    }
+
+    #[test]
+    fn rest_ends_on_nearest_graph_node_when_cursor_is_away() {
+        let mut fly = fly_resting_near_e();
+        let landing_pos = fly.snap.pos;
+        fly.update(0.5, None);
+        assert_eq!(fly.snap.state, FlyState::Resting);
+        assert_eq!(fly.snap.pos, landing_pos);
+
+        fly.update(REST_DURATION - 0.5, None);
+        assert_eq!(fly.snap.state, FlyState::Patrolling);
+        assert_eq!(fly.snap.current_node, 4);
+        assert!(is_valid_edge(4, fly.snap.target_node).unwrap());
+        assert_eq!(fly.snap.pos, landing_pos);
+    }
+
+    #[test]
+    fn resting_fly_requires_a_continuous_threat_before_takeoff() {
+        let mut fly = fly_resting_near_e();
+        let landing_pos = fly.snap.pos;
+        let cursor = Some(landing_pos.add(Vec2::new(100.0, 0.0)));
+
+        fly.update(0.10, cursor);
+        fly.update(0.05, None);
+        fly.update(0.20, cursor);
+        assert_eq!(fly.snap.state, FlyState::Resting);
+        assert_eq!(fly.snap.pos, landing_pos);
+
+        fly.update(0.06, cursor);
+        assert_eq!(fly.snap.state, FlyState::Fleeing);
+        assert!(fly.snap.pos.x < landing_pos.x);
     }
 }
