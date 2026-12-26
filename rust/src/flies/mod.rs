@@ -4,6 +4,7 @@ mod agent;
 mod arena;
 mod fov;
 mod geometry;
+mod steering;
 
 pub use agent::FlyAgent;
 pub use arena::{project_wall_slide, ARENA_MAX, ARENA_MIN};
@@ -12,3 +13,4 @@ pub use fov::{
     REAR_FOV_HALF_ANGLE_RAD,
 };
 pub use geometry::{det2, det2_by_row_reduction, line_intersection_cramer};
+pub use steering::FruitAttraction;

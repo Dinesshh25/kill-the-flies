@@ -1,5 +1,6 @@
 use super::arena::move_within_arena;
 use super::fov::{detect_cursor, CursorDetection};
+use super::steering::{combine_motion, FruitAttraction};
 use crate::slot_economy::graph_economy::{is_valid_edge, neighbors};
 use crate::types::{FlySnapshot, FlyState, FlyTier, Vec2, GRAPH_NODES};
 
@@ -16,6 +17,7 @@ pub struct FlyAgent {
     route_step: usize,
     state_time_left: f64,
     takeoff_time_left: Option<f64>,
+    escape_direction: Vec2,
 }
 
 impl FlyAgent {
@@ -49,6 +51,7 @@ impl FlyAgent {
             route_step: 0,
             state_time_left: 0.0,
             takeoff_time_left: None,
+            escape_direction: Vec2::ZERO,
         })
     }
 
@@ -64,6 +67,16 @@ impl FlyAgent {
 
     /// Memajukan perilaku lalat. `None` berarti kursor berada di luar arena.
     pub fn update(&mut self, delta: f64, cursor: Option<Vec2>) {
+        self.update_with_fruit(delta, cursor, None);
+    }
+
+    /// Memajukan perilaku dengan posisi dan jenis buah yang sedang aktif.
+    pub fn update_with_fruit(
+        &mut self,
+        delta: f64,
+        cursor: Option<Vec2>,
+        fruit: Option<FruitAttraction>,
+    ) {
         if !delta.is_finite() || delta <= 0.0 {
             return;
         }
@@ -71,15 +84,15 @@ impl FlyAgent {
             FlyState::Patrolling => {
                 if let Some(detection) = cursor.and_then(|pos| self.sense_cursor(pos)) {
                     self.start_flee(detection.escape_direction);
-                    self.step_flee(delta);
+                    self.step_flee(delta, fruit);
                 } else {
-                    self.step_patrol(delta);
+                    self.step_patrol_with_fruit(delta, fruit);
                 }
             }
-            FlyState::Fleeing => self.step_flee(delta),
+            FlyState::Fleeing => self.step_flee(delta, fruit),
             FlyState::Resting => {
                 let detection = cursor.and_then(|pos| self.sense_cursor(pos));
-                self.step_rest(delta, detection);
+                self.step_rest(delta, detection, fruit);
             }
             FlyState::WallSliding => self.step_wall_slide(delta),
         }
@@ -87,6 +100,10 @@ impl FlyAgent {
 
     /// Bergerak sampai satu node per langkah dan memilih sisi berikutnya saat tiba.
     pub fn step_patrol(&mut self, delta: f64) {
+        self.step_patrol_with_fruit(delta, None);
+    }
+
+    fn step_patrol_with_fruit(&mut self, delta: f64, fruit: Option<FruitAttraction>) {
         if self.snap.state != FlyState::Patrolling || !delta.is_finite() || delta <= 0.0 {
             return;
         }
@@ -102,8 +119,8 @@ impl FlyAgent {
             self.heading = offset.scale(1.0 / distance);
         }
         if travel < distance {
-            self.snap.vel = self.heading.scale(PATROL_SPEED);
-            self.snap.pos = self.snap.pos.add(self.heading.scale(travel));
+            self.heading = combine_motion(self.heading, self.fruit_pull(fruit), None).normalized();
+            self.move_or_slide(self.heading.scale(PATROL_SPEED), delta, delta);
             return;
         }
 
@@ -123,25 +140,25 @@ impl FlyAgent {
         self.snap.vel = Vec2::ZERO;
         self.state_time_left = 0.0;
         self.takeoff_time_left = None;
+        self.escape_direction = Vec2::ZERO;
     }
 
     fn start_flee(&mut self, direction: Vec2) {
         self.heading = direction;
-        self.snap.vel = direction.scale(FLEE_SPEED);
+        self.escape_direction = direction;
         self.snap.state = FlyState::Fleeing;
         self.state_time_left = FLEE_DURATION;
         self.takeoff_time_left = None;
     }
 
-    fn step_flee(&mut self, delta: f64) {
+    fn step_flee(&mut self, delta: f64, fruit: Option<FruitAttraction>) {
         let travel_time = delta.min(self.state_time_left);
-        let movement = move_within_arena(self.snap.pos, self.snap.vel, travel_time);
-        self.snap.pos = movement.pos;
-        self.snap.vel = movement.vel;
-        if movement.hit_wall {
-            self.snap.state = FlyState::WallSliding;
-            self.state_time_left = WALL_SLIDE_DURATION;
-            self.step_wall_slide(delta - movement.elapsed);
+        let path = GRAPH_NODES
+            .get(self.snap.target_node)
+            .map_or(Vec2::ZERO, |&target| target.sub(self.snap.pos).normalized());
+        self.heading =
+            combine_motion(path, self.fruit_pull(fruit), Some(self.escape_direction)).normalized();
+        if self.move_or_slide(self.heading.scale(FLEE_SPEED), travel_time, delta) {
             return;
         }
         self.state_time_left -= travel_time;
@@ -150,6 +167,24 @@ impl FlyAgent {
             self.snap.vel = Vec2::ZERO;
             self.state_time_left = REST_DURATION;
         }
+    }
+
+    fn fruit_pull(&self, fruit: Option<FruitAttraction>) -> Vec2 {
+        fruit.map_or(Vec2::ZERO, |fruit| {
+            fruit.pull(self.snap.pos, self.snap.tier)
+        })
+    }
+
+    fn move_or_slide(&mut self, velocity: Vec2, travel_time: f64, frame_time: f64) -> bool {
+        let movement = move_within_arena(self.snap.pos, velocity, travel_time);
+        self.snap.pos = movement.pos;
+        self.snap.vel = movement.vel;
+        if movement.hit_wall {
+            self.snap.state = FlyState::WallSliding;
+            self.state_time_left = WALL_SLIDE_DURATION;
+            self.step_wall_slide(frame_time - movement.elapsed);
+        }
+        movement.hit_wall
     }
 
     fn step_wall_slide(&mut self, delta: f64) {
@@ -168,7 +203,12 @@ impl FlyAgent {
         }
     }
 
-    fn step_rest(&mut self, delta: f64, detection: Option<CursorDetection>) {
+    fn step_rest(
+        &mut self,
+        delta: f64,
+        detection: Option<CursorDetection>,
+        fruit: Option<FruitAttraction>,
+    ) {
         self.state_time_left = (self.state_time_left - delta).max(0.0);
         if let Some(detection) = detection {
             let wait = self.takeoff_time_left.get_or_insert(TAKEOFF_DELAY);
@@ -176,7 +216,7 @@ impl FlyAgent {
             *wait -= waited;
             if *wait <= 0.0 {
                 self.start_flee(detection.escape_direction);
-                self.step_flee(delta - waited);
+                self.step_flee(delta - waited, fruit);
             }
         } else {
             self.takeoff_time_left = None;
@@ -218,7 +258,7 @@ fn nearest_node(pos: Vec2) -> usize {
 mod tests {
     use super::*;
     use crate::flies::ARENA_MIN;
-    use crate::types::EPSILON;
+    use crate::types::{FruitKind, EPSILON};
 
     #[test]
     fn flies_start_at_requested_node_with_hp_for_their_tier() {
@@ -314,15 +354,17 @@ mod tests {
         assert!(fly.snap.pos.x < start.x && fly.snap.pos.y < start.y);
         assert!((fly.snap.vel.norm() - FLEE_SPEED).abs() < EPSILON);
 
+        let mid_flight = fly.snap.pos;
         fly.update(FLEE_DURATION, None);
         assert_eq!(fly.snap.state, FlyState::Resting);
         assert_eq!(fly.snap.vel, Vec2::ZERO);
-        assert!((fly.snap.pos.sub(start).norm() - FLEE_SPEED * FLEE_DURATION).abs() < EPSILON);
+        let total_travel = mid_flight.sub(start).norm() + fly.snap.pos.sub(mid_flight).norm();
+        assert!((total_travel - FLEE_SPEED * FLEE_DURATION).abs() < EPSILON);
     }
 
     fn fly_resting_near_e() -> FlyAgent {
-        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
-        let start = Vec2::new(220.0, 500.0);
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 4, 5).unwrap();
+        let start = Vec2::new(220.0, 480.0);
         fly.snap.pos = start;
         fly.heading = Vec2::new(1.0, 0.0);
         fly.update(FLEE_DURATION, Some(start.add(Vec2::new(-40.0, 0.0))));
@@ -385,5 +427,43 @@ mod tests {
         assert!(fly.snap.pos.y < first_wall_pos.y);
         assert_eq!(fly.snap.current_node, 0);
         assert!(is_valid_edge(0, fly.snap.target_node).unwrap());
+    }
+
+    #[test]
+    fn compatible_fruit_bends_patrol_toward_it_without_losing_the_route() {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
+        let mut mutant = FlyAgent::new(2, FlyTier::Mutant, 0, 1).unwrap();
+        let start = fly.snap.pos;
+        let fruit = Some(FruitAttraction {
+            kind: FruitKind::Mango,
+            pos: start.add(Vec2::new(0.0, 100.0)),
+        });
+
+        fly.update_with_fruit(0.1, None, fruit);
+        mutant.update_with_fruit(0.1, None, fruit);
+
+        assert!(fly.snap.pos.x > start.x && fly.snap.pos.y > start.y);
+        assert!(mutant.snap.pos.x > start.x && mutant.snap.pos.y < start.y);
+        assert_eq!((fly.snap.current_node, fly.snap.target_node), (0, 1));
+        assert!((fly.snap.vel.norm() - PATROL_SPEED).abs() < EPSILON);
+    }
+
+    #[test]
+    fn fruit_bends_the_escape_but_the_fly_still_moves_away_from_the_cursor() {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 4, 5).unwrap();
+        let mut plain = FlyAgent::new(2, FlyTier::Black, 4, 5).unwrap();
+        let start = fly.snap.pos;
+        let cursor = Vec2::new(start.x + 80.0, start.y + 25.0);
+        let fruit = Some(FruitAttraction {
+            kind: FruitKind::Watermelon,
+            pos: start.add(Vec2::new(0.0, 100.0)),
+        });
+
+        fly.update_with_fruit(0.1, Some(cursor), fruit);
+        plain.update(0.1, Some(cursor));
+
+        assert_eq!(fly.snap.state, FlyState::Fleeing);
+        assert!(fly.snap.pos.y > plain.snap.pos.y);
+        assert!(fly.snap.pos.sub(start).dot(cursor.sub(start)) < 0.0);
     }
 }
