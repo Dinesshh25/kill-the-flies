@@ -6,6 +6,9 @@ mod fov;
 mod geometry;
 mod steering;
 
+#[cfg(test)]
+mod report_tests;
+
 pub use agent::FlyAgent;
 pub use arena::{project_wall_slide, ARENA_MAX, ARENA_MIN};
 pub use fov::{

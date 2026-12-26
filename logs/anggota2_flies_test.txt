@@ -1,0 +1,63 @@
+Kill the Flies | Lampiran B | Anggota 2
+T02 (Bab 4.2), T07 (Bab 4.3), T08 (Bab 4.6)
+
+Perintah dari root repositori
+cargo test --locked --manifest-path rust/Cargo.toml --lib flies:: -- --nocapture --test-threads=1
+
+Keluaran berikut berasal dari cargo test di crate sementara yang memuat langsung
+types.rs, slot_economy, dan flies dari repositori. Crate tersebut memakai serde
+1.0.229 dan serde_json 1.0.156 dari cache lokal. Pengujian dengan Cargo.lock
+proyek terhalang karena paket godot 0.5.6 belum tersedia di cache.
+
+running 26 tests
+test flies::agent::tests::compatible_fruit_bends_patrol_toward_it_without_losing_the_route ... ok
+test flies::agent::tests::cursor_sensor_radius_is_independent_of_fly_fov ... ok
+test flies::agent::tests::detecting_cursor_from_front_starts_a_timed_diagonal_flight ... ok
+test flies::agent::tests::fleeing_fly_slides_along_wall_then_resumes_nearest_route ... ok
+test flies::agent::tests::flies_start_at_requested_node_with_hp_for_their_tier ... ok
+test flies::agent::tests::fruit_bends_the_escape_but_the_fly_still_moves_away_from_the_cursor ... ok
+test flies::agent::tests::interrupted_route_resumes_from_nearest_node_without_teleporting ... ok
+test flies::agent::tests::patrol_leaves_fly_unchanged_for_invalid_delta_or_other_states ... ok
+test flies::agent::tests::patrol_moves_toward_target_and_advances_along_connected_edge ... ok
+test flies::agent::tests::rest_ends_on_nearest_graph_node_when_cursor_is_away ... ok
+test flies::agent::tests::resting_fly_requires_a_continuous_threat_before_takeoff ... ok
+test flies::arena::tests::corner_collision_removes_both_velocity_components ... ok
+test flies::arena::tests::wall_projection_preserves_tangent_with_non_unit_normal ... ok
+test flies::fov::tests::front_and_rear_cones_use_different_distance_limits ... ok
+test flies::fov::tests::front_detection_turns_back_diagonally_away_from_either_side ... ok
+test flies::fov::tests::overlap_uses_heading_and_invalid_vectors_do_not_detect ... ok
+test flies::fov::tests::rear_detection_escapes_straight_along_heading ... ok
+test flies::geometry::tests::cramer_finds_crossing_of_two_diagonal_lines ... ok
+test flies::geometry::tests::cramer_rejects_lines_without_a_unique_crossing ... ok
+test flies::geometry::tests::determinant_methods_match_manual_results ... ok
+test flies::geometry::tests::row_reduction_preserves_small_nonzero_determinants ... ok
+test flies::report_tests::print_t02_determinant_and_cramer ... T02 | Bab 4.2 | Determinan dan aturan Cramer
+Alat | panjang x lebar [px] | L manual [px^2] | kofaktor | reduksi baris
+T = R(30 deg) diag(panjang penuh, lebar penuh), L = abs(det(T))
+Tangan | 80 x 48 | 3840.000000 | 3840.000000 | 3840.000000
+Pemukul | 120 x 72 | 8640.000000 | 8640.000000 | 8640.000000
+Semprotan | 170 x 100 | 17000.000000 | 17000.000000 | 17000.000000
+Cramer [[2, 1], [1, -1]] (t, u) = (6, 0) untuk vektor arah mentah
+det(A) = -3, det(A_t) = -6, det(A_u) = -6, t = u = 2
+Titik potong manual = (6, 3), program = (6.000000, 3.000000), galat = 0.000e0
+ok
+test flies::report_tests::print_t07_fov_scaling_and_wall_projection ... T07 | Bab 4.3 | Dot product, cross product, scaling, proyeksi
+Arah hadap = (1, 0), vektor ke kursor dibagi jarak 50 px
+Front | dot manual = 0.600000, program = 0.600000 | cross_z manual = 0.800000, program = 0.800000
+Arah kabur program = (-0.819152, -0.573576)
+Rear | dot manual = -0.600000, program = -0.600000 | cross_z manual = 0.800000, program = 0.800000
+Arah kabur program = (1.000000, 0.000000)
+Scaling | kelajuan manual = 290 px/s, program = 290.000000 px/s | jarak 0.1 s manual = 29 px, program = 29.000000 px
+Proyeksi | v = (-120, 80), n = (2, 0) | v - n(v dot n)/(n dot n)
+Hasil manual = (0, 80), program = (0.000000, 80.000000), v_hasil dot n = 0.000000
+ok
+test flies::report_tests::print_t08_linear_combination ... T08 | Bab 4.6 | Kombinasi linear di R^2
+Arah graf = (1, 0), arah buah = (0, 1), arah kabur = (-0.6, -0.8)
+Bobot kabur = 1, bobot graf = 0.2, bobot buah = 3 x 0.15 x 0.5 = 0.225
+Jumlah manual = (-0.400000, -0.575000), program = (-0.400000, -0.575000), galat = 1.241e-16
+Arah setelah normalisasi = (-0.571064, -0.820905), norma = 1.000000
+ok
+test flies::steering::tests::fleeing_combination_matches_manual_weighted_sum ... ok
+test flies::steering::tests::fruit_pull_uses_the_profile_of_the_flys_tier ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.01s
