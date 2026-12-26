@@ -1,0 +1,30 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://bwahljl52jaub" path="res://scripts/arena_flies.gd" id="1_arena"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_table"]
+bg_color = Color(0.67, 0.43, 0.26, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.9, 0.65, 0.41, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+shadow_color = Color(0.22, 0.13, 0.09, 0.4)
+shadow_size = 7
+shadow_offset = Vector2(0, 4)
+
+[node name="ArenaFlies" type="Control"]
+texture_filter = 1
+clip_contents = true
+custom_minimum_size = Vector2(450, 325)
+offset_right = 900.0
+offset_bottom = 650.0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("1_arena")
+tabletop_style = SubResource("StyleBoxFlat_table")
