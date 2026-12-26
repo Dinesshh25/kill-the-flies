@@ -1,3 +1,4 @@
+use super::fov::{detect_cursor, CursorDetection};
 use crate::slot_economy::graph_economy::{is_valid_edge, neighbors};
 use crate::types::{FlySnapshot, FlyState, FlyTier, Vec2, GRAPH_NODES};
 
@@ -39,6 +40,16 @@ impl FlyAgent {
             heading,
             route_step: 0,
         })
+    }
+
+    /// Mengukur kursor dari posisi dan arah hadap lalat saat ini.
+    pub fn sense_cursor(&self, cursor: Vec2) -> Option<CursorDetection> {
+        detect_cursor(self.snap.pos, self.heading, cursor)
+    }
+
+    /// Sensor melingkar milik kursor, dengan radius yang ditentukan pemanggil.
+    pub fn within_cursor_sensor(&self, cursor: Vec2, radius: f64) -> bool {
+        radius.is_finite() && self.snap.pos.sub(cursor).norm() <= radius
     }
 
     /// Bergerak sampai satu node per langkah dan memilih sisi berikutnya saat tiba.
@@ -177,5 +188,20 @@ mod tests {
         assert_eq!(fly.snap.pos, GRAPH_NODES[0]);
         assert_eq!(fly.snap.vel, Vec2::ZERO);
         assert_eq!(fly.snap.target_node, 1);
+    }
+
+    #[test]
+    fn cursor_sensor_radius_is_independent_of_fly_fov() {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
+        fly.heading = Vec2::new(1.0, 0.0);
+        let cursor = fly.snap.pos.add(Vec2::new(-75.0, 0.0));
+
+        assert!(fly
+            .sense_cursor(fly.snap.pos.add(Vec2::new(100.0, 0.0)))
+            .is_some());
+        assert!(fly.sense_cursor(cursor).is_none());
+        assert!(fly.within_cursor_sensor(cursor, 75.0));
+        assert!(!fly.within_cursor_sensor(cursor, 74.0));
+        assert!(!fly.within_cursor_sensor(cursor, f64::NAN));
     }
 }
