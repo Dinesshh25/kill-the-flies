@@ -1,10 +1,12 @@
 //! Logika lalat, sensor kursor, dan geometri lintasan (T02, T07, T08).
 
 mod agent;
+mod arena;
 mod fov;
 mod geometry;
 
 pub use agent::FlyAgent;
+pub use arena::{project_wall_slide, ARENA_MAX, ARENA_MIN};
 pub use fov::{
     CursorDetection, FovRegion, FRONT_FOV_DISTANCE, FRONT_FOV_HALF_ANGLE_RAD, REAR_FOV_DISTANCE,
     REAR_FOV_HALF_ANGLE_RAD,

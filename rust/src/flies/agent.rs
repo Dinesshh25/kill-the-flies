@@ -1,3 +1,4 @@
+use super::arena::move_within_arena;
 use super::fov::{detect_cursor, CursorDetection};
 use crate::slot_economy::graph_economy::{is_valid_edge, neighbors};
 use crate::types::{FlySnapshot, FlyState, FlyTier, Vec2, GRAPH_NODES};
@@ -7,6 +8,7 @@ const FLEE_SPEED: f64 = 290.0;
 const FLEE_DURATION: f64 = 0.9;
 const REST_DURATION: f64 = 1.1;
 const TAKEOFF_DELAY: f64 = 0.25;
+const WALL_SLIDE_DURATION: f64 = 0.25;
 
 pub struct FlyAgent {
     pub snap: FlySnapshot,
@@ -79,7 +81,7 @@ impl FlyAgent {
                 let detection = cursor.and_then(|pos| self.sense_cursor(pos));
                 self.step_rest(delta, detection);
             }
-            FlyState::WallSliding => {}
+            FlyState::WallSliding => self.step_wall_slide(delta),
         }
     }
 
@@ -133,12 +135,36 @@ impl FlyAgent {
 
     fn step_flee(&mut self, delta: f64) {
         let travel_time = delta.min(self.state_time_left);
-        self.snap.pos = self.snap.pos.add(self.snap.vel.scale(travel_time));
+        let movement = move_within_arena(self.snap.pos, self.snap.vel, travel_time);
+        self.snap.pos = movement.pos;
+        self.snap.vel = movement.vel;
+        if movement.hit_wall {
+            self.snap.state = FlyState::WallSliding;
+            self.state_time_left = WALL_SLIDE_DURATION;
+            self.step_wall_slide(delta - movement.elapsed);
+            return;
+        }
         self.state_time_left -= travel_time;
         if self.state_time_left <= 0.0 {
             self.snap.state = FlyState::Resting;
             self.snap.vel = Vec2::ZERO;
             self.state_time_left = REST_DURATION;
+        }
+    }
+
+    fn step_wall_slide(&mut self, delta: f64) {
+        let travel_time = delta.min(self.state_time_left);
+        let movement = move_within_arena(self.snap.pos, self.snap.vel, travel_time);
+        self.snap.pos = movement.pos;
+        self.snap.vel = movement.vel;
+        let direction = movement.vel.normalized();
+        if direction != Vec2::ZERO {
+            self.heading = direction;
+        }
+
+        self.state_time_left -= travel_time;
+        if self.state_time_left <= 0.0 {
+            self.resume_patrol();
         }
     }
 
@@ -191,6 +217,7 @@ fn nearest_node(pos: Vec2) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flies::ARENA_MIN;
     use crate::types::EPSILON;
 
     #[test]
@@ -335,5 +362,28 @@ mod tests {
         fly.update(0.06, cursor);
         assert_eq!(fly.snap.state, FlyState::Fleeing);
         assert!(fly.snap.pos.x < landing_pos.x);
+    }
+
+    #[test]
+    fn fleeing_fly_slides_along_wall_then_resumes_nearest_route() {
+        let mut fly = FlyAgent::new(1, FlyTier::Black, 0, 1).unwrap();
+        let start = Vec2::new(50.0, 250.0);
+        fly.snap.pos = start;
+        fly.heading = Vec2::new(1.0, 0.0);
+        fly.update(0.1, Some(start.add(Vec2::new(80.0, 25.0))));
+
+        assert_eq!(fly.snap.state, FlyState::WallSliding);
+        assert_eq!(fly.snap.pos.x, ARENA_MIN.x);
+        assert_eq!(fly.snap.vel.x, 0.0);
+        assert!(fly.snap.vel.y < 0.0);
+
+        let first_wall_pos = fly.snap.pos;
+        fly.update(WALL_SLIDE_DURATION, None);
+        assert_eq!(fly.snap.state, FlyState::Patrolling);
+        assert_eq!(fly.snap.vel, Vec2::ZERO);
+        assert_eq!(fly.snap.pos.x, ARENA_MIN.x);
+        assert!(fly.snap.pos.y < first_wall_pos.y);
+        assert_eq!(fly.snap.current_node, 0);
+        assert!(is_valid_edge(0, fly.snap.target_node).unwrap());
     }
 }
