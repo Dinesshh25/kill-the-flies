@@ -1,0 +1,425 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop_slot_panel.gd" id="1_panel"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.3, 0.19, 0.14, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.9, 0.65, 0.41, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0.34, 0.23, 0.18, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.62, 0.44, 0.3, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reel_frame"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.24, 0.16, 0.13, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.9, 0.72, 0.48, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_alert"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.55, 0.22, 0.16, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.98, 0.74, 0.45, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+bg_color = Color(0.27, 0.42, 0.28, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="ShopSlotPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(360, 650)
+offset_right = 360.0
+offset_bottom = 650.0
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+script = ExtResource("1_panel")
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Content" type="VBoxContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="StatusCard" type="PanelContainer" parent="Scroll/Content"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="StatusVBox" type="VBoxContainer" parent="Scroll/Content/StatusCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StatusTitle" type="Label" parent="Scroll/Content/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 15
+text = "Status Pemain"
+
+[node name="StatusGrid" type="GridContainer" parent="Scroll/Content/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="CoinsLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.89, 0.55, 1)
+theme_override_font_sizes/font_size = 13
+text = "Koin: 0"
+
+[node name="ScoreLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 13
+text = "Skor: 0"
+
+[node name="DmgLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 13
+text = "DMG: 1"
+
+[node name="CooldownLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 13
+text = "Cooldown: 0.35 dtk"
+
+[node name="ElapsedLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.91, 0.784, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "Waktu: 0.0 dtk"
+
+[node name="ModeBadge" type="PanelContainer" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="ModeLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/StatusGrid/ModeBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.95, 0.86, 1)
+theme_override_font_sizes/font_size = 11
+text = "Mode: Ronde Utama"
+horizontal_alignment = 1
+
+[node name="AntiSoftLockBanner" type="PanelContainer" parent="Scroll/Content/StatusCard/StatusVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_alert")
+
+[node name="AntiSoftLockLabel" type="Label" parent="Scroll/Content/StatusCard/StatusVBox/AntiSoftLockBanner"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.8, 1)
+theme_override_font_sizes/font_size = 11
+text = "Anti-Soft-Lock aktif: Lalat Hitam tetap muncul untuk kumpul koin."
+autowrap_mode = 2
+
+[node name="SlotCard" type="PanelContainer" parent="Scroll/Content"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="SlotVBox" type="VBoxContainer" parent="Scroll/Content/SlotCard"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="SlotTitle" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 15
+text = "Mesin Slot Buah 3-Reel"
+
+[node name="ReelsRow" type="HBoxContainer" parent="Scroll/Content/SlotCard/SlotVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Reel0" type="PanelContainer" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_reel_frame")
+
+[node name="Reel0Color" type="ColorRect" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel0"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+color = Color(0.95, 0.8, 0.28, 1)
+
+[node name="Reel0Label" type="Label" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel0/Reel0Color"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.24, 0.16, 0.14, 1)
+theme_override_font_sizes/font_size = 13
+text = "Pisang"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Reel1" type="PanelContainer" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_reel_frame")
+
+[node name="Reel1Color" type="ColorRect" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+color = Color(0.95, 0.8, 0.28, 1)
+
+[node name="Reel1Label" type="Label" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel1/Reel1Color"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.24, 0.16, 0.14, 1)
+theme_override_font_sizes/font_size = 13
+text = "Pisang"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Reel2" type="PanelContainer" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_reel_frame")
+
+[node name="Reel2Color" type="ColorRect" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+color = Color(0.95, 0.8, 0.28, 1)
+
+[node name="Reel2Label" type="Label" parent="Scroll/Content/SlotCard/SlotVBox/ReelsRow/Reel2/Reel2Color"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.24, 0.16, 0.14, 1)
+theme_override_font_sizes/font_size = 13
+text = "Pisang"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RollButton" type="Button" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+disabled = true
+text = "Putar Slot"
+
+[node name="OutcomeLabel" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 12
+text = "Hasil terakhir: Belum diputar"
+autowrap_mode = 2
+
+[node name="ActiveEffectLabel" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.784, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "Buah aktif: - | Bonus: 1x | Timer: 0.0 dtk"
+autowrap_mode = 2
+
+[node name="RollStatsLabel" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.784, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "Total roll: 0 | Pity: 0 | State: Pisang"
+autowrap_mode = 2
+
+[node name="MarkovLabel" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.95, 0.9, 1)
+theme_override_font_sizes/font_size = 12
+text = "Peluang Markov: Pisang 50.0% | Mangga 40.0% | Semangka 10.0%"
+autowrap_mode = 2
+
+[node name="SpawnInfoLabel" type="Label" parent="Scroll/Content/SlotCard/SlotVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.784, 0.62, 1)
+theme_override_font_sizes/font_size = 11
+text = "Spawn maks: 8 lalat | Jeda: 1.8 dtk"
+autowrap_mode = 2
+
+[node name="UpgradeCard" type="PanelContainer" parent="Scroll/Content"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="UpgradeVBox" type="VBoxContainer" parent="Scroll/Content/UpgradeCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="UpgradeTitle" type="Label" parent="Scroll/Content/UpgradeCard/UpgradeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 15
+text = "Toko Upgrade"
+
+[node name="DmgUpgradeButton" type="Button" parent="Scroll/Content/UpgradeCard/UpgradeVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "DMG Lv.1 - Beli (15 koin)"
+
+[node name="CooldownUpgradeButton" type="Button" parent="Scroll/Content/UpgradeCard/UpgradeVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Cooldown Lv.1 - Beli (20 koin)"
+
+[node name="LuckUpgradeButton" type="Button" parent="Scroll/Content/UpgradeCard/UpgradeVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Keberuntungan Slot Lv.1 - Beli (25 koin)"
+
+[node name="ToolsCard" type="PanelContainer" parent="Scroll/Content"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="ToolsVBox" type="VBoxContainer" parent="Scroll/Content/ToolsCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ToolsTitle" type="Label" parent="Scroll/Content/ToolsCard/ToolsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 15
+text = "Toko dan Pilihan Alat"
+
+[node name="HandButton" type="Button" parent="Scroll/Content/ToolsCard/ToolsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Tangan (Dipakai)"
+
+[node name="SwatterButton" type="Button" parent="Scroll/Content/ToolsCard/ToolsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Pemukul Lalat - Beli (40 koin)"
+
+[node name="SprayButton" type="Button" parent="Scroll/Content/ToolsCard/ToolsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Semprotan Serangga - Beli (180 koin)"
+
+[node name="CollectionCard" type="PanelContainer" parent="Scroll/Content"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="CollectionVBox" type="VBoxContainer" parent="Scroll/Content/CollectionCard"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="CollectionTitle" type="Label" parent="Scroll/Content/CollectionCard/CollectionVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 15
+text = "Koleksi Buah dan Statistik"
+
+[node name="FruitCountsLabel" type="Label" parent="Scroll/Content/CollectionCard/CollectionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.902, 0.733, 1)
+theme_override_font_sizes/font_size = 12
+text = "Buah: Pisang 0 | Mangga 0 | Semangka 0"
+autowrap_mode = 2
+
+[node name="FlyKillsLabel" type="Label" parent="Scroll/Content/CollectionCard/CollectionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.784, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "Lalat: Hitam 0 | Buah 0 | Mutant 0"
+autowrap_mode = 2
+
+[node name="FeedbackLabel" type="Label" parent="Scroll/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.77, 0.91, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "Siap bermain."
+autowrap_mode = 2
